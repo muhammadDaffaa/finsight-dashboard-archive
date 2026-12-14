@@ -1,0 +1,340 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { formatRupiah, loadFinanceData } from '../lib/finance';
+
+const data = await loadFinanceData();
+const formatDate = (value: string) => new Intl.DateTimeFormat('id-ID', {
+  day: 'numeric', month: 'long', year: 'numeric',
+}).format(new Date(`${value}T00:00:00`));
+const flowKindLabels = { consumption: 'Belanja konsumtif', debt_repayment: 'Pelunasan pokok utang', investment: 'Investasi / alokasi' };
+const today = new Date();
+const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+const monthStart = `${data.monthKey}-01`;
+const defaultRangeTransactions = data.allTransactions.filter((transaction) => transaction.date >= monthStart && transaction.date <= todayKey);
+const defaultCcTransactions = defaultRangeTransactions.filter((transaction) => transaction.account === 'CC BCA' && transaction.type === 'expense');
+const defaultCcSpend = defaultCcTransactions.reduce((sum, transaction) => sum + transaction.amount, 0);
+const defaultRangeOutflow = defaultRangeTransactions.filter((transaction) => transaction.type === 'expense').reduce((sum, transaction) => sum + transaction.amount, 0);
+const defaultCcShare = defaultRangeOutflow > 0 ? Math.round((defaultCcSpend / defaultRangeOutflow) * 1000) / 10 : 0;
+const transactionAccounts = [...new Set([
+  ...data.allTransactions.map((transaction) => transaction.account),
+  ...data.accountBalances.map((account) => account.account),
+])].sort((a, b) => a.localeCompare(b, 'id'));
+const transactionCategories = [...new Set(data.allTransactions.map((transaction) => transaction.category))].sort((a, b) => a.localeCompare(b, 'id'));
+---
+
+<BaseLayout title="Transaksi | Finsight">
+  <main class="mx-auto max-w-[1440px] px-5 pb-12 pt-9 sm:px-8 lg:px-12 lg:pt-12">
+    <div class="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      <div>
+        <p class="mb-3 text-xs font-bold uppercase tracking-[0.2em] text-muted">Periode {data.monthLabel}</p>
+        <h1 class="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Daftar transaksi</h1>
+      </div>
+      <div class="rounded-xl border border-line bg-white px-4 py-3">
+        <p class="text-[10px] font-bold uppercase tracking-[0.15em] text-muted">Arus kas bersih</p>
+        <p id="range-total" class="mt-1 font-display text-lg font-extrabold">{formatRupiah(data.netCashflow)}</p>
+        <p id="range-count" class="mt-1 text-xs text-muted">{data.transactions.length} transaksi</p>
+      </div>
+    </div>
+
+    {data.warnings.map((warning) => <p class="mb-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">{warning}</p>)}
+
+    <section class="relative rounded-2xl border border-line bg-white" aria-label="Daftar transaksi">
+      <div class="grid gap-5 border-b border-line px-5 py-5 sm:px-7">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <h2 class="font-display font-extrabold">Riwayat transaksi</h2>
+          <p class="text-xs text-muted">Saring berdasarkan tanggal, akun, atau kategori · transfer antar-akun tidak ditampilkan</p>
+        </div>
+        <div class="grid grid-cols-2 items-end gap-3 lg:grid-cols-4 xl:grid-cols-5">
+          <label class="grid gap-1 text-[10px] font-bold uppercase tracking-[0.12em] text-muted">
+            Dari
+            <input id="date-from" type="date" value={monthStart} class="h-10 min-w-0 rounded-lg border border-line bg-white px-3 text-sm font-semibold normal-case tracking-normal text-ink" />
+          </label>
+          <label class="grid gap-1 text-[10px] font-bold uppercase tracking-[0.12em] text-muted">
+            Sampai
+            <input id="date-to" type="date" value={todayKey} class="h-10 min-w-0 rounded-lg border border-line bg-white px-3 text-sm font-semibold normal-case tracking-normal text-ink" />
+          </label>
+          <label class="col-span-2 grid gap-1 text-[10px] font-bold uppercase tracking-[0.12em] text-muted lg:col-span-1">
+            Pilih rentang
+            <select id="date-preset" class="h-10 min-w-0 rounded-lg border border-line bg-white px-3 text-sm font-semibold normal-case tracking-normal text-ink">
+              <option value="month">Bulan ini</option>
+              <option value="today">Hari ini</option>
+              <option value="7d">7 hari terakhir</option>
+              <option value="1m">1 bulan terakhir</option>
+              <option value="3m">3 bulan terakhir</option>
+              <option value="6m">6 bulan terakhir</option>
+              <option value="12m">12 bulan terakhir</option>
+              <option value="all">Semua tanggal</option>
+              <option value="custom">Kustom</option>
+            </select>
+          </label>
+          <details id="account-filter" class="relative col-span-2 grid gap-1 text-[10px] font-bold uppercase tracking-[0.12em] text-muted lg:col-span-1">
+            <span>Akun atau bank</span>
+            <summary id="account-filter-summary" class="flex h-10 cursor-pointer list-none items-center justify-between rounded-lg border border-line bg-white px-3 text-sm font-semibold normal-case tracking-normal text-ink"><span id="account-filter-summary-text">Semua akun</span><span aria-hidden="true">⌄</span></summary>
+            <div class="absolute left-0 top-full z-30 mt-2 max-h-64 w-full min-w-56 overflow-y-auto rounded-xl border border-line bg-white p-3 shadow-lg">
+              <div class="mb-2 flex items-center justify-between gap-2 border-b border-line pb-2">
+                <span class="text-[10px] font-bold uppercase tracking-[0.1em] text-muted">Pilih beberapa akun</span>
+                <button id="clear-account-filter" type="button" class="text-xs font-bold text-ink underline underline-offset-2">Reset</button>
+              </div>
+              <div class="grid gap-2">
+                {transactionAccounts.map((account) => (
+                  <label class="flex cursor-pointer items-center gap-2 rounded-md px-1 py-1 text-xs normal-case tracking-normal text-ink hover:bg-paper">
+                    <input type="checkbox" data-account-option value={account.toLocaleLowerCase('id')} class="size-4 accent-[#b4df55]" />
+                    <span>{account}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          </details>
+          <label class="col-span-2 grid gap-1 text-[10px] font-bold uppercase tracking-[0.12em] text-muted lg:col-span-1">
+            Kategori
+            <select id="category-filter" class="h-10 min-w-0 rounded-lg border border-line bg-white px-3 text-sm font-semibold normal-case tracking-normal text-ink">
+              <option value="">Semua kategori</option>
+              {transactionCategories.map((category) => <option value={category.toLocaleLowerCase('id')}>{category}</option>)}
+            </select>
+          </label>
+        </div>
+      </div>
+      <div class="grid gap-3 border-b border-line bg-paper/30 px-5 py-4 sm:grid-cols-[minmax(0,1fr)_minmax(220px,0.8fr)_auto] sm:items-center sm:px-7" aria-label="Ringkasan pengeluaran kartu kredit">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="text-sm font-bold text-ink">Pengeluaran kartu BCA</h3>
+            <span id="cc-range-share" class="rounded-full bg-[#f0bd59]/25 px-2.5 py-1 text-[10px] font-extrabold text-[#79570f]">{defaultCcShare}% dari pengeluaran</span>
+          </div>
+          <p id="cc-range-count" class="mt-1 text-xs text-muted">{defaultCcTransactions.length} transaksi kartu kredit pada rentang ini</p>
+        </div>
+        <div>
+          <p id="cc-range-breakdown" class="mb-1.5 text-xs text-muted">{formatRupiah(defaultCcSpend)} dari {formatRupiah(defaultRangeOutflow)} pengeluaran</p>
+          <div class="h-2 overflow-hidden rounded-full bg-white" role="img" aria-label={`CC BCA ${defaultCcShare} persen dari pengeluaran`}>
+            <div id="cc-range-bar" class="h-full rounded-full bg-[#dcae4e] transition-[width]" style={`width: ${defaultCcShare}%`}></div>
+          </div>
+        </div>
+        <button id="filter-cc-account" type="button" class="h-9 rounded-lg border border-line bg-white px-3 text-xs font-bold text-ink transition hover:bg-paper">Saring kartu BCA</button>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[900px] border-collapse text-left">
+          <thead class="bg-paper/70 text-[10px] font-bold uppercase tracking-[0.15em] text-muted">
+            <tr>
+              <th class="px-7 py-3" aria-sort="descending"><button class="inline-flex items-center gap-2 hover:text-ink" type="button" data-sort="date">Tanggal <span aria-hidden="true">↓</span></button></th>
+              <th class="px-4 py-3" aria-sort="none"><button class="inline-flex items-center gap-2 hover:text-ink" type="button" data-sort="description">Deskripsi <span aria-hidden="true">↕</span></button></th>
+              <th class="px-4 py-3" aria-sort="none"><button class="inline-flex items-center gap-2 hover:text-ink" type="button" data-sort="category" aria-label="Urutkan berdasarkan kategori" title="Urutkan berdasarkan kategori">Kategori <span aria-hidden="true">↕</span></button></th>
+              <th class="px-4 py-3" aria-sort="none"><button class="inline-flex items-center gap-2 hover:text-ink" type="button" data-sort="account">Akun atau bank <span aria-hidden="true">↕</span></button></th>
+              <th class="px-4 py-3" aria-sort="none"><button class="inline-flex items-center gap-2 hover:text-ink" type="button" data-sort="tags">Tag <span aria-hidden="true">↕</span></button></th>
+              <th class="px-7 py-3 text-right" aria-sort="none"><button class="ml-auto inline-flex items-center gap-2 hover:text-ink" type="button" data-sort="amount">Jumlah transaksi <span aria-hidden="true">↕</span></button></th>
+            </tr>
+          </thead>
+          <tbody id="transaction-rows" class="divide-y divide-line">
+            {data.allTransactions.map((transaction) => (
+              <tr
+                class="transition hover:bg-paper/60"
+                data-date={transaction.date}
+                data-description={transaction.description.toLocaleLowerCase('id')}
+                data-category={transaction.category.toLocaleLowerCase('id')}
+                data-account={transaction.account.toLocaleLowerCase('id')}
+                data-tags={transaction.tags.toLocaleLowerCase('id')}
+                data-amount={transaction.amount}
+                data-signed-amount={transaction.type === 'income' ? transaction.amount : -transaction.amount}
+                hidden={!transaction.date.startsWith(data.monthKey)}
+              >
+                <td class="whitespace-nowrap px-7 py-4 text-sm text-muted">{formatDate(transaction.date)}</td>
+                <td class="min-w-[240px] px-4 py-4 text-sm font-bold">{transaction.description}</td>
+                <td class="whitespace-nowrap px-4 py-4">
+                  <span class="rounded-md bg-mint px-2.5 py-1 text-xs font-semibold">{transaction.category}</span>
+                  <span class="mt-1 block text-[10px] text-muted">{transaction.type === 'income' ? 'Pemasukan' : flowKindLabels[transaction.flowKind]}</span>
+                </td>
+                <td class="whitespace-nowrap px-4 py-4 text-sm text-muted">{transaction.account}</td>
+                <td class="whitespace-nowrap px-4 py-4 text-xs text-muted">{transaction.tags || '—'}</td>
+                <td class:list={["whitespace-nowrap px-7 py-4 text-right text-sm font-extrabold", transaction.type === 'income' ? 'text-[#397a60]' : 'text-ink']}>{transaction.type === 'income' ? '+' : '−'}{formatRupiah(transaction.amount)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p id="empty-range" class="hidden px-6 py-16 text-center text-sm text-muted">Tidak ada transaksi pada rentang tanggal ini.</p>
+      </div>
+      <div class="flex flex-col gap-3 border-t border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+        <label class="flex items-center gap-2 text-xs font-semibold text-muted">
+          Baris per halaman
+          <select id="page-size" class="h-9 rounded-lg border border-line bg-white px-2 text-sm font-semibold text-ink">
+            <option value="5">5</option>
+            <option value="10" selected>10</option>
+            <option value="15">15</option>
+            <option value="20">20</option>
+            <option value="50">50</option>
+          </select>
+        </label>
+        <div class="flex items-center justify-between gap-3 sm:justify-end">
+          <span id="page-status" class="text-xs text-muted">Halaman 1 dari 1</span>
+          <button id="previous-page" type="button" class="h-9 rounded-lg border border-line bg-white px-3 text-xs font-bold text-ink disabled:cursor-not-allowed disabled:opacity-40">Sebelumnya</button>
+          <button id="next-page" type="button" class="h-9 rounded-lg border border-line bg-white px-3 text-xs font-bold text-ink disabled:cursor-not-allowed disabled:opacity-40">Berikutnya</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const fromInput = document.querySelector<HTMLInputElement>('#date-from');
+    const toInput = document.querySelector<HTMLInputElement>('#date-to');
+    const datePreset = document.querySelector<HTMLSelectElement>('#date-preset');
+    const accountFilter = document.querySelector<HTMLDetailsElement>('#account-filter');
+    const accountFilterSummary = document.querySelector<HTMLElement>('#account-filter-summary-text');
+    const accountOptions = Array.from(document.querySelectorAll<HTMLInputElement>('[data-account-option]'));
+    const categoryFilter = document.querySelector<HTMLSelectElement>('#category-filter');
+    const clearAccountFilter = document.querySelector<HTMLButtonElement>('#clear-account-filter');
+    const rowsContainer = document.querySelector<HTMLTableSectionElement>('#transaction-rows');
+    const countLabel = document.querySelector<HTMLElement>('#range-count');
+    const totalLabel = document.querySelector<HTMLElement>('#range-total');
+    const emptyState = document.querySelector<HTMLElement>('#empty-range');
+    const pageSizeSelect = document.querySelector<HTMLSelectElement>('#page-size');
+    const pageStatus = document.querySelector<HTMLElement>('#page-status');
+    const previousPage = document.querySelector<HTMLButtonElement>('#previous-page');
+    const nextPage = document.querySelector<HTMLButtonElement>('#next-page');
+    const ccRangeBreakdown = document.querySelector<HTMLElement>('#cc-range-breakdown');
+    const ccRangeShare = document.querySelector<HTMLElement>('#cc-range-share');
+    const ccRangeCount = document.querySelector<HTMLElement>('#cc-range-count');
+    const ccRangeBar = document.querySelector<HTMLElement>('#cc-range-bar');
+    const filterCcAccount = document.querySelector<HTMLButtonElement>('#filter-cc-account');
+    const formatCurrency = (amount: number) => new Intl.NumberFormat('id-ID', {
+      style: 'currency', currency: 'IDR', maximumFractionDigits: 0,
+    }).format(amount);
+
+    if (fromInput && toInput && datePreset && accountFilter && accountFilterSummary && categoryFilter && rowsContainer && countLabel && totalLabel && emptyState && pageSizeSelect && pageStatus && previousPage && nextPage) {
+      const rows = Array.from(rowsContainer.querySelectorAll<HTMLTableRowElement>('tr'));
+      let currentPage = 1;
+      let pageSize = Number(pageSizeSelect.value);
+      const updateRange = (resetPage = false) => {
+        const selectedAccounts = new Set(accountOptions.filter((checkbox) => checkbox.checked).map((checkbox) => checkbox.value));
+        const matchingRows = rows.filter((row) => {
+          const date = row.dataset.date ?? '';
+          const account = row.dataset.account ?? '';
+          const category = row.dataset.category ?? '';
+          const matchesDate = (!fromInput.value || date >= fromInput.value) && (!toInput.value || date <= toInput.value);
+          const matches = matchesDate
+            && (selectedAccounts.size === 0 || selectedAccounts.has(account))
+            && (!categoryFilter.value || category === categoryFilter.value);
+          return matches;
+        });
+        const rangeRows = rows.filter((row) => {
+          const date = row.dataset.date ?? '';
+          return (!fromInput.value || date >= fromInput.value) && (!toInput.value || date <= toInput.value);
+        });
+        const rangeExpenses = rangeRows.filter((row) => Number(row.dataset.signedAmount ?? 0) < 0);
+        const ccExpenses = rangeExpenses.filter((row) => row.dataset.account === 'cc bca');
+        const ccSpend = ccExpenses.reduce((sum, row) => sum - Number(row.dataset.signedAmount ?? 0), 0);
+        const totalOutflow = rangeExpenses.reduce((sum, row) => sum - Number(row.dataset.signedAmount ?? 0), 0);
+        const ccShare = totalOutflow > 0 ? Math.round((ccSpend / totalOutflow) * 1000) / 10 : 0;
+        if (ccRangeBreakdown) ccRangeBreakdown.textContent = `${formatCurrency(ccSpend)} dari ${formatCurrency(totalOutflow)} pengeluaran`;
+        if (ccRangeShare) ccRangeShare.textContent = `${ccShare}% dari pengeluaran`;
+        if (ccRangeCount) ccRangeCount.textContent = `${ccExpenses.length} transaksi kartu kredit pada rentang ini`;
+        if (ccRangeBar) ccRangeBar.style.width = `${ccShare}%`;
+
+        const totalPages = Math.max(1, Math.ceil(matchingRows.length / pageSize));
+        if (resetPage) currentPage = 1;
+        currentPage = Math.min(currentPage, totalPages);
+        const pageRows = new Set(matchingRows.slice((currentPage - 1) * pageSize, currentPage * pageSize));
+        rows.forEach((row) => { row.hidden = !pageRows.has(row); });
+
+        const total = matchingRows.reduce((sum, row) => sum + Number(row.dataset.signedAmount ?? 0), 0);
+        countLabel.textContent = `${matchingRows.length} transaksi`;
+        totalLabel.textContent = formatCurrency(total);
+        emptyState.classList.toggle('hidden', matchingRows.length > 0);
+        pageStatus.textContent = matchingRows.length ? `Halaman ${currentPage} dari ${totalPages}` : 'Halaman 0 dari 0';
+        previousPage.disabled = matchingRows.length === 0 || currentPage <= 1;
+        nextPage.disabled = matchingRows.length === 0 || currentPage >= totalPages;
+        accountFilterSummary.textContent = selectedAccounts.size === 0 ? 'Semua akun' : `${selectedAccounts.size} akun dipilih`;
+      };
+
+      const dateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+      const monthsAgo = (date: Date, count: number) => {
+        const targetMonth = new Date(date.getFullYear(), date.getMonth() - count, 1);
+        const lastDay = new Date(targetMonth.getFullYear(), targetMonth.getMonth() + 1, 0).getDate();
+        targetMonth.setDate(Math.min(date.getDate(), lastDay));
+        return targetMonth;
+      };
+
+      fromInput.addEventListener('change', () => {
+        datePreset.value = 'custom';
+        updateRange(true);
+      });
+      toInput.addEventListener('change', () => {
+        datePreset.value = 'custom';
+        updateRange(true);
+      });
+      datePreset.addEventListener('change', () => {
+        const today = new Date();
+        const todayValue = dateKey(today);
+        const periodStarts: Record<string, string> = {
+          month: `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-01`,
+          today: todayValue,
+          '7d': dateKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6)),
+          '1m': dateKey(monthsAgo(today, 1)),
+          '3m': dateKey(monthsAgo(today, 3)),
+          '6m': dateKey(monthsAgo(today, 6)),
+          '12m': dateKey(monthsAgo(today, 12)),
+          all: '',
+        };
+        if (datePreset.value === 'custom') return;
+        fromInput.value = periodStarts[datePreset.value] ?? '';
+        toInput.value = datePreset.value === 'all' ? '' : todayValue;
+        updateRange(true);
+      });
+      accountOptions.forEach((checkbox) => checkbox.addEventListener('change', () => updateRange(true)));
+      filterCcAccount?.addEventListener('click', () => {
+        accountOptions.forEach((checkbox) => { checkbox.checked = checkbox.value === 'cc bca'; });
+        accountFilter.open = true;
+        updateRange(true);
+      });
+      clearAccountFilter?.addEventListener('click', () => {
+        accountOptions.forEach((checkbox) => { checkbox.checked = false; });
+        updateRange(true);
+      });
+      categoryFilter.addEventListener('change', () => updateRange(true));
+      pageSizeSelect.addEventListener('change', () => {
+        pageSize = Number(pageSizeSelect.value);
+        updateRange(true);
+      });
+      previousPage.addEventListener('click', () => {
+        currentPage -= 1;
+        updateRange();
+      });
+      nextPage.addEventListener('click', () => {
+        currentPage += 1;
+        updateRange();
+      });
+
+      let sortKey = 'date';
+      let sortDirection = -1;
+      const applySort = (key: string, direction: number) => {
+        sortKey = key;
+        sortDirection = direction;
+        rows.sort((a, b) => {
+          const left = a.dataset[sortKey] ?? '';
+          const right = b.dataset[sortKey] ?? '';
+          const comparison = sortKey === 'amount'
+            ? Number(left) - Number(right)
+            : left.localeCompare(right, 'id', { sensitivity: 'base' });
+          return comparison * sortDirection;
+        });
+        rows.forEach((row) => rowsContainer.append(row));
+
+        document.querySelectorAll<HTMLTableCellElement>('[aria-sort]').forEach((header) => header.setAttribute('aria-sort', 'none'));
+        document.querySelectorAll<HTMLButtonElement>('[data-sort]').forEach((button) => {
+          button.querySelector('span')!.textContent = '↕';
+        });
+        const activeButton = document.querySelector<HTMLButtonElement>(`[data-sort="${key}"]`);
+        if (activeButton) {
+          activeButton.closest('th')?.setAttribute('aria-sort', direction === 1 ? 'ascending' : 'descending');
+          activeButton.querySelector('span')!.textContent = direction === 1 ? '↑' : '↓';
+        }
+        updateRange(true);
+      };
+
+      document.querySelectorAll<HTMLButtonElement>('[data-sort]').forEach((button) => {
+        button.addEventListener('click', () => {
+          const nextKey = button.dataset.sort ?? 'date';
+          const nextDirection = nextKey === sortKey ? sortDirection * -1 : (nextKey === 'date' || nextKey === 'amount' ? -1 : 1);
+          applySort(nextKey, nextDirection);
+        });
+      });
+      updateRange(true);
+    }
+  </script>
+</BaseLayout>

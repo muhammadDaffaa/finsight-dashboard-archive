@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html>
+<head><title>Dashboard Debug</title></head>
+<body>
+<h1>Finsight Dashboard Debug</h1>
+
+<div id="status"></div>
+<div id="console"></div>
+
+<script>
+const status = document.getElementById('status');
+const consoleDiv = document.getElementById('console');
+
+function log(msg) {
+    consoleDiv.innerHTML += '<div>' + msg + '</div>';
+    console.log(msg);
+}
+
+// Test 1: Check page load
+log('Page loaded');
+
+// Test 2: Check CSS
+const cssLink = document.querySelector('link[rel="stylesheet"]');
+if (cssLink) {
+    log('✅ CSS link found: ' + cssLink.href);
+    
+    // Check if CSS loaded
+    const sheet = cssLink.sheet;
+    if (sheet && sheet.cssRules && sheet.cssRules.length > 0) {
+        log('✅ CSS rules loaded: ' + sheet.cssRules.length + ' rules');
+    } else {
+        log('⚠️ CSS sheet empty or not loaded');
+    }
+} else {
+    log('❌ No CSS link found');
+}
+
+// Test 3: Check for common elements
+const checkElements = ['header', 'main', '.dashboard', '.chart', 'canvas'];
+checkElements.forEach(selector => {
+    const elements = document.querySelectorAll(selector);
+    if (elements.length > 0) {
+        log('✅ Found ' + elements.length + ' ' + selector + ' element(s)');
+    }
+});
+
+// Test 4: Check for JavaScript errors
+window.onerror = function(msg, url, line, col, error) {
+    log('❌ JS Error: ' + msg + ' at ' + line + ':' + col);
+    return false;
+};
+
+// Final status
+setTimeout(() => {
+    const bodyChildren = document.body.children.length;
+    const visibleElements = Array.from(document.body.children)
+        .filter(el => el.offsetWidth > 0 || el.offsetHeight > 0).length;
+    
+    log('Body children: ' + bodyChildren + ', visible: ' + visibleElements);
+    
+    if (visibleElements > 5) {
+        status.innerHTML = '<h2 style="color:green">✅ Dashboard should be visible</h2>';
+    } else {
+        status.innerHTML = '<h2 style="color:red">❌ Dashboard may be blank</h2>';
+    }
+}, 1000);
+</script>
+
+</body>
+</html>

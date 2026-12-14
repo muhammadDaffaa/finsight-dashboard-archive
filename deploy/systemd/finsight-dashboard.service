@@ -1,0 +1,17 @@
+[Unit]
+Description=Finsight Dashboard (Astro production)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/raspi/Projects/FinsightDashboard/frontend
+Environment=HOST=0.0.0.0
+Environment=PORT=4321
+Environment=FINSIGHT_VAULT_PATH=/home/raspi/Documents/Obsidian/Finsight
+ExecStart=/home/raspi/.local/finsight-runtime/node_modules/node/bin/node --env-file=.env ./dist/server/entry.mjs
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

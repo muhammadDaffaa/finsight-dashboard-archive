@@ -1,0 +1,8 @@
+[Unit]
+Description=Finsight Daily Transaction Check
+After=network.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /home/raspi/.hermes/profiles/finsight-advisor/scripts/check_transactions.py
+User=raspi

@@ -1,0 +1,21 @@
+[Unit]
+Description=Finsight CSV read-only backend
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/raspi/Projects/FinsightDashboard/backend
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=FINSIGHT_VAULT_PATH=/home/raspi/Documents/Obsidian/Finsight
+Environment=FINSIGHT_CORS_ORIGINS=http://192.168.1.6:4321,http://localhost:4321,http://127.0.0.1:4321
+ExecStart=/home/raspi/Projects/FinsightDashboard/.venv/bin/python -B -m uvicorn main:app --host 0.0.0.0 --port 8000 --no-access-log --log-config config/logging.json
+Restart=on-failure
+RestartSec=3
+UMask=0077
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=true
+ReadOnlyPaths=/home/raspi/Documents/Obsidian/Finsight
+
+[Install]
+WantedBy=default.target

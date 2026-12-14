@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Dashboard JS Tester</title>
+    <script>
+    async function testDashboard() {
+        const results = [];
+        
+        // Test 1: Basic fetch
+        try {
+            const resp = await fetch('http://localhost:4321');
+            results.push(`✅ Fetch: ${resp.status} (${resp.statusText})`);
+            
+            const html = await resp.text();
+            results.push(`✅ HTML: ${html.length} bytes`);
+            
+            // Parse for script tags
+            const parser = new DOMParser();
+            const doc = parser.parseFromString(html, 'text/html');
+            const scripts = doc.querySelectorAll('script[src]');
+            results.push(`✅ Scripts: ${scripts.length} external`);
+            
+            // Test script loading
+            for (const script of scripts) {
+                const src = script.src;
+                if (src.includes('chart.js')) {
+                    try {
+                        await fetch(src);
+                        results.push(`✅ Chart.js: loaded`);
+                    } catch (e) {
+                        results.push(`❌ Chart.js: ${e.message}`);
+                    }
+                }
+            }
+            
+        } catch (e) {
+            results.push(`❌ Fetch failed: ${e.message}`);
+        }
+        
+        // Test 2: Check for global errors
+        window.addEventListener('error', (e) => {
+            results.push(`❌ Global error: ${e.message} at ${e.filename}:${e.lineno}`);
+        });
+        
+        // Display results
+        const div = document.getElementById('results');
+        div.innerHTML = '<h2>Test Results</h2>' + results.map(r => `<div>${r}</div>`).join('');
+    }
+    
+    // Run on load
+    window.onload = testDashboard;
+    </script>
+</head>
+<body>
+    <h1>Dashboard JavaScript Test</h1>
+    <div id="results">Testing...</div>
+    <hr>
+    <p>Also open browser Console (F12) for detailed errors.</p>
+</body>
+</html>

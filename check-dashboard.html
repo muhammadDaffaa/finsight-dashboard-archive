@@ -1,0 +1,52 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Finsight Dashboard Check</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .card { background: #f5f5f5; padding: 20px; margin: 10px 0; border-radius: 5px; }
+        .success { background: #d4edda; border-left: 4px solid #28a745; }
+        .warning { background: #fff3cd; border-left: 4px solid #ffc107; }
+        .error { background: #f8d7da; border-left: 4px solid #dc3545; }
+        h1 { color: #333; }
+        .big-number { font-size: 48px; font-weight: bold; color: #28a745; }
+    </style>
+</head>
+<body>
+    <h1>🎯 Finsight Dashboard Check</h1>
+    <p>Generated: 2026-10-27 22:30:50</p>
+    
+    <div class="card success">
+        <h2>💰 Total Liabilities</h2>
+        <div class="big-number">Rp129,246,367</div>
+        <p>Dashboard should show this number (not 1.5!)</p>
+    </div>
+    
+    <div class="card">
+        <h2>📊 Breakdown</h2>
+        <ul>
+            <li>Kredit Mobil: Rp121,980,000</li>
+            <li>CC Next Bill: Rp3,766,367</li>
+            <li>Pinjaman Mbaput: Rp2,000,000</li>
+            <li>Djendra: Rp1,500,000</li>
+        </ul>
+    </div>
+    
+    <div class="card">
+        <h2>🔗 Links</h2>
+        <ul>
+            <li><a href="http://localhost:8000/api/assets/liabilities" target="_blank">Backend API</a></li>
+            <li><a href="http://localhost:4321" target="_blank">Frontend Dashboard</a></li>
+            <li><a href="http://localhost:4321/cc-monitoring" target="_blank">CC Monitoring</a></li>
+        </ul>
+    </div>
+    
+    <div class="card warning">
+        <h2>⚠️ If Dashboard Still Shows 1.5</h2>
+        <p>1. Hard refresh browser (Ctrl+F5)</p>
+        <p>2. Check browser console for errors</p>
+        <p>3. Verify backend is running (above links)</p>
+    </div>
+</body>
+</html>

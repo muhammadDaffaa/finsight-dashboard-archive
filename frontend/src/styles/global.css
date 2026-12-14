@@ -1,0 +1,37 @@
+@import "tailwindcss";
+
+@theme {
+    --color-paper: #f2f3ee;
+    --color-ink: #17221d;
+    --color-muted: #78817a;
+    --color-line: #dfe3dc;
+    --color-lime: #c9f06a;
+    --color-mint: #e4f2d0;
+    --color-coral: #ef785e;
+    --color-surface: #ffffff;
+    --font-sans: "DM Sans", sans-serif;
+    --font-display: "Manrope", sans-serif;
+}
+
+:root {
+    font-family: "DM Sans", sans-serif;
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    background-color: #f2f3ee;
+    color: #17221d;
+}
+
+body {
+    margin: 0;
+    background-image: linear-gradient(rgba(23, 34, 29, 0.025) 1px, transparent 1px), linear-gradient(90deg, rgba(23, 34, 29, 0.025) 1px, transparent 1px);
+    background-size: 30px 30px;
+}
+
+canvas {
+    max-width: 100%;
+}
+
+::selection {
+    background: #c9f06a;
+    color: #17221d;
+}

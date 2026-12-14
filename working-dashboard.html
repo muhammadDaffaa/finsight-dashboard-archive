@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Finsight - Liabilities Fixed</title>
+    <style>
+        body { font-family: sans-serif; padding: 20px; max-width: 1200px; margin: 0 auto; }
+        .container { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+        .card { border: 1px solid #e0e0e0; border-radius: 12px; padding: 20px; background: white; }
+        .total { font-size: 36px; font-weight: bold; color: #333; margin: 10px 0; }
+        .label { font-size: 14px; color: #666; text-transform: uppercase; letter-spacing: 1px; }
+        .breakdown { margin-top: 20px; }
+        .item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #f0f0f0; }
+        .amount { font-weight: bold; }
+    </style>
+</head>
+<body>
+    <h1>🏦 Finsight Dashboard</h1>
+    <p>Liabilities data manually fixed - Total: <strong>Rp129,246,367</strong></p>
+    
+    <div class="container">
+        <div class="card">
+            <div class="label">Liabilitas Aktif</div>
+            <div class="total">Rp129,246,367</div>
+            <div class="breakdown">
+                <div class="item"><span>Kredit Mobil</span><span class="amount">Rp121,980,000</span></div>
+                <div class="item"><span>Kartu Kredit</span><span class="amount">Rp3,766,367</span></div>
+                <div class="item"><span>Pinjaman Mbaput</span><span class="amount">Rp2,000,000</span></div>
+                <div class="item"><span>Djendra</span><span class="amount">Rp1,500,000</span></div>
+            </div>
+        </div>
+        
+        <div class="card">
+            <div class="label">Data Source</div>
+            <p>File: <code>asset-liability-realtime.json</code></p>
+            <p>Updated: 2026-10-27 22:48</p>
+            <p>Dashboard URL: <a href="http://localhost:4321">http://localhost:4321</a></p>
+        </div>
+    </div>
+    
+    <div style="margin-top: 30px; padding: 15px; background: #f8f9fa; border-radius: 8px;">
+        <h3>Jika dashboard utama masih blank:</h3>
+        <ol>
+            <li>Buka Browser DevTools (F12)</li>
+            <li>Cek Console tab untuk JavaScript errors</li>
+            <li>Cek Network tab untuk failed requests</li>
+            <li>Hard refresh: Ctrl+F5</li>
+            <li>Test: <a href="file:///home/raspi/Projects/FinsightDashboard/js-test.html">JavaScript Tester</a></li>
+        </ol>
+    </div>
+</body>
+</html>

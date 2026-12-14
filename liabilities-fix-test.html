@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html>
+<head><title>Liabilities Fix Test</title></head>
+<body>
+<h1>Testing Frontend Data Format</h1>
+
+<div id="status">Loading...</div>
+
+<script>
+// Test 1: Check JSON
+fetch('http://localhost:4321')
+  .then(r => r.text())
+  .then(html => {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(html, 'text/html');
+    const chartScript = doc.getElementById('chart-data');
+    
+    if (chartScript) {
+      const data = JSON.parse(chartScript.textContent);
+      const status = document.getElementById('status');
+      
+      if (data.assetLiability && data.assetLiability[0]) {
+        const liab = data.assetLiability[0].liabilities;
+        status.innerHTML = `✅ Liabilities in chart data: <strong>Rp${liab.toLocaleString('id-ID')}</strong>`;
+        
+        if (liab === 129246367) {
+          status.innerHTML += `<br>✅ PERFECT! Dashboard should show Rp129,246,367`;
+        } else {
+          status.innerHTML += `<br>⚠️ Wrong value: Rp${liab.toLocaleString('id-ID')}`;
+        }
+      } else {
+        status.innerHTML = '❌ assetLiability not found in chart data';
+      }
+    } else {
+      document.getElementById('status').innerHTML = '❌ chart-data script not found';
+    }
+  });
+</script>
+
+<p><a href="http://localhost:4321" target="_blank">Open Dashboard</a></p>
+<p>Hard refresh: Ctrl+F5</p>
+</body>
+</html>

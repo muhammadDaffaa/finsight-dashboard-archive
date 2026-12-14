@@ -1,0 +1,40 @@
+---
+import '../styles/global.css';
+
+const { title = 'Finsight' } = Astro.props;
+const currentPath = Astro.url.pathname;
+---
+
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f2f3ee" />
+    <title>{title}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  </head>
+  <body class="min-h-screen bg-paper text-ink antialiased">
+    <header class="border-b border-line bg-paper/90">
+      <div class="mx-auto flex max-w-[1440px] items-center justify-between px-5 py-4 sm:px-8 lg:px-12">
+        <a href="/" class="flex items-center gap-3" aria-label="Finsight Dashboard">
+          <span class="flex size-10 items-center justify-center rounded-xl bg-ink font-display text-lg font-extrabold text-lime">F</span>
+          <span>
+            <span class="block font-display text-base font-extrabold tracking-tight">finsight</span>
+            <span class="block text-[10px] font-bold uppercase tracking-[0.18em] text-muted">Keuangan pribadi</span>
+          </span>
+        </a>
+        <nav class="flex items-center gap-1 rounded-xl border border-line bg-white p-1" aria-label="Navigasi utama">
+          <a href="/" class:list={["rounded-lg px-4 py-2 text-sm font-semibold transition", currentPath === '/' ? 'bg-ink text-white' : 'text-muted hover:text-ink']}>Ringkasan keuangan</a>
+          <a href="/transaksi" class:list={["rounded-lg px-4 py-2 text-sm font-semibold transition", currentPath.startsWith('/transaksi') ? 'bg-ink text-white' : 'text-muted hover:text-ink']}>Transaksi</a>
+        </nav>
+      </div>
+    </header>
+    <slot />
+    <footer class="mx-auto max-w-[1440px] px-5 pb-8 pt-4 text-xs text-muted sm:px-8 lg:px-12">
+      Data lokal dari Obsidian Vault · Finsight
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "disable_existing_loggers": true,
+  "formatters": {
+    "metadata": {"format": "%(message)s"}
+  },
+  "handlers": {
+    "journal": {
+      "class": "logging.StreamHandler",
+      "formatter": "metadata",
+      "stream": "ext://sys.stdout"
+    }
+  },
+  "loggers": {
+    "finsight.sources": {"handlers": ["journal"], "level": "INFO", "propagate": false},
+    "uvicorn": {"handlers": [], "propagate": false},
+    "uvicorn.error": {"handlers": [], "propagate": false},
+    "uvicorn.access": {"handlers": [], "propagate": false}
+  },
+  "root": {"handlers": [], "level": "WARNING"}
+}

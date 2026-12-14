@@ -1,0 +1,15 @@
+# Structure only. Replace A1/A2 and alias keys with account_key(label) hashes
+# for a deployment. Never copy account names or balances into this example.
+schema_version: 1
+accounts:
+  A1:
+    type: bank
+    include_net_worth: true
+    role: balance
+  A2:
+    type: kartu_kredit
+    include_net_worth: false
+    role: remaining_limit
+aliases:
+  LEDGER_ALIAS_A1: A1
+# Unknown must not be an alias: unresolved source labels stay unassigned.

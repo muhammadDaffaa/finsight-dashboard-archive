@@ -1,0 +1,222 @@
+---
+// src/pages/cc-monitoring.astro
+// CC Monitoring Dashboard - Astro Page
+import Layout from "../layouts/BaseLayout.astro";
+import CCUtilizationGauge from "../components/cc-monitoring/CCUtilizationGauge.tsx";
+import CCSpendingTrend from "../components/cc-monitoring/CCSpendingTrend.tsx";
+import CCAlertsWidget from "../components/cc-monitoring/CCAlertsWidget.tsx";
+
+// Fetch data on server side
+const API_URL = import.meta.env.PROD ? "/api/cc" : "http://localhost:4321/api/cc";
+
+// Try to fetch data (handle both SSR and client-side)
+let utilizationData = null;
+let alertsData = null;
+
+try {
+  // This runs on server during build/SSR
+  const response = await fetch(`${API_URL}/utilization`);
+  if (response.ok) {
+    utilizationData = await response.json();
+  }
+  
+  const alertsResponse = await fetch(`${API_URL}/alerts`);
+  if (alertsResponse.ok) {
+    alertsData = await alertsResponse.json();
+  }
+} catch (error) {
+  console.log("Server-side fetch failed (expected during build):", error.message);
+}
+---
+
+<Layout title="CC Monitoring | Finsight Dashboard">
+  <div class="container mx-auto px-4 py-8">
+    <!-- Header -->
+    <header class="mb-8">
+      <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div>
+          <h1 class="text-3xl font-bold text-gray-900 dark:text-white">
+            Credit Card Monitoring
+          </h1>
+          <p class="text-gray-600 dark:text-gray-300 mt-2">
+            Real-time tracking of credit card utilization, spending patterns, and alerts
+          </p>
+        </div>
+        
+        <div class="flex gap-2">
+          <button 
+            class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors"
+            id="refresh-btn"
+          >
+            Refresh Data
+          </button>
+          <button 
+            class="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+            id="export-btn"
+          >
+            Export Report
+          </button>
+        </div>
+      </div>
+      
+      <!-- Stats Overview -->
+      {utilizationData && (
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mt-6">
+          <div class="bg-white dark:bg-gray-800 p-4 rounded-lg shadow">
+            <div class="text-sm text-gray-500 dark:text-gray-400">Utilization</div>
+            <div class={`
+              text-2xl font-bold mt-1
+              ${utilizationData.utilization_percent >= 60 ? 'text-red-600' : 
+                utilizationData.utilization_percent >= 50 ? 'text-orange-500' : 
+                utilizationData.utilization_percent >= 40 ? 'text-yellow-500' : 'text-green-600'}
+            `}>
+              {utilizationData.utilization_percent.toFixed(1)}%
+            </div>
+            <div class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+              {utilizationData.utilization_percent >= 60 ? 'Critical' : 
+               utilizationData.utilization_percent >= 50 ? 'High' : 
+               utilizationData.utilization_percent >= 40 ? 'Warning' : 'Healthy'}
+            </div>
+          </div>
+          
+          <div class="bg-white dark:bg-gray-800 p-4 rounded-lg shadow">
+            <div class="text-sm text-gray-500 dark:text-gray-400">Available Credit</div>
+            <div class="text-2xl font-bold mt-1 text-gray-900 dark:text-white">
+              Rp{new Intl.NumberFormat().format(utilizationData.available_credit)}
+            </div>
+            <div class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+              of Rp{new Intl.NumberFormat().format(utilizationData.credit_limit)} limit
+            </div>
+          </div>
+          
+          <div class="bg-white dark:bg-gray-800 p-4 rounded-lg shadow">
+            <div class="text-sm text-gray-500 dark:text-gray-400">Next Bill</div>
+            <div class="text-2xl font-bold mt-1 text-gray-900 dark:text-white">
+              Rp{new Intl.NumberFormat().format(utilizationData.next_bill_amount)}
+            </div>
+            <div class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+              Due in {utilizationData.days_to_bill} days
+            </div>
+          </div>
+          
+          <div class="bg-white dark:bg-gray-800 p-4 rounded-lg shadow">
+            <div class="text-sm text-gray-500 dark:text-gray-400">Active Alerts</div>
+            <div class={`
+              text-2xl font-bold mt-1
+              ${alertsData?.critical > 0 ? 'text-red-600' : 
+                alertsData?.high > 0 ? 'text-orange-500' : 
+                alertsData?.warning > 0 ? 'text-yellow-500' : 'text-green-600'}
+            `}>
+              {alertsData?.count || 0}
+            </div>
+            <div class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+              {alertsData?.critical > 0 && `${alertsData.critical} critical • `}
+              {alertsData?.high > 0 && `${alertsData.high} high • `}
+              {alertsData?.warning > 0 && `${alertsData.warning} warning`}
+            </div>
+          </div>
+        </div>
+      )}
+    </header>
+    
+    <!-- Main Content -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- Left Column -->
+      <div class="lg:col-span-1 space-y-6">
+        <div id="utilization-gauge"><CCUtilizationGauge client:load data={utilizationData ? {
+          percent: utilizationData.utilization_percent,
+          credit_limit: utilizationData.credit_limit,
+          available: utilizationData.available_credit,
+          next_bill: utilizationData.next_bill_amount,
+          days_to_bill: utilizationData.days_to_bill,
+        } : undefined} /></div>
+        <div id="alerts-widget"><CCAlertsWidget client:load /></div>
+      </div>
+      
+      <!-- Right Column -->
+      <div class="lg:col-span-2">
+        <div id="spending-trend"><CCSpendingTrend client:load /></div>
+        
+        {/* Quick Tips */}
+        <div class="mt-6 bg-white dark:bg-gray-800 rounded-lg shadow p-6">
+          <h3 class="text-lg font-semibold mb-4">💡 Quick Tips</h3>
+          <ul class="space-y-2">
+            <li class="flex items-start">
+              <span class="text-green-500 mr-2">✓</span>
+              <span>Keep utilization below 30% for optimal credit score</span>
+            </li>
+            <li class="flex items-start">
+              <span class="text-green-500 mr-2">✓</span>
+              <span>Pay bill in full each month to avoid interest</span>
+            </li>
+            <li class="flex items-start">
+              <span class="text-green-500 mr-2">✓</span>
+              <span>Set up payment reminders 7 days before due date</span>
+            </li>
+            <li class="flex items-start">
+              <span class="text-green-500 mr-2">✓</span>
+              <span>Review category spending monthly for optimization</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Footer -->
+    <footer class="mt-8 pt-6 border-t border-gray-200 dark:border-gray-700">
+      <p class="text-sm text-gray-500 dark:text-gray-400">
+        CC Monitoring Dashboard • Data sourced from Vault Obsidian • 
+        Updates in real-time • For monitoring purposes only
+      </p>
+    </footer>
+  </div>
+  
+  <!-- Client-side JavaScript for React hydration -->
+  <script>
+    // Wait for DOM to be ready
+    document.addEventListener('DOMContentLoaded', async () => {
+      console.log('CC Monitoring page loaded');
+      
+      // Refresh button
+      document.getElementById('refresh-btn')?.addEventListener('click', () => {
+        window.location.reload();
+      });
+      
+      // Export button
+      document.getElementById('export-btn')?.addEventListener('click', async () => {
+        try {
+          const response = await fetch('/api/cc/health');
+          if (response.ok) {
+            const data = await response.json();
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `cc-health-report-${new Date().toISOString().split('T')[0]}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.URL.revokeObjectURL(url);
+          }
+        } catch (error) {
+          console.error('Export failed:', error);
+          alert('Failed to export report');
+        }
+      });
+      
+    });
+  </script>
+</Layout>
+
+<style>
+  /* Custom styles for CC Monitoring */
+  .container {
+    max-width: 1200px;
+  }
+  
+  @media (prefers-color-scheme: dark) {
+    .bg-white {
+      background-color: #1f2937;
+    }
+  }
+</style>

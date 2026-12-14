@@ -1,0 +1,40 @@
+# Definisi pemilik (Prompt 3d). Category tokens are schema, not private records.
+schema_version: 1
+categories:
+  SALARY: income
+  Core Living: expense
+  Food: expense
+  Groceries: expense
+  Transport: expense
+  Lifestyle: expense
+  Health: expense
+  Baby Needs: expense
+  Charity: expense
+  transfer: transfer
+  correction: adjustment
+  Financial Allocation: allocation
+  Future/Sinking Fund: allocation
+  cicilan: debt_payment
+  Obligation: expense
+direction_categories:
+  "\u2014": Tanpa kategori
+payment_methods:
+  cash: cash
+aliases:
+  Debt Settlement: Obligation
+  Baby_Needs: Baby Needs
+  food: Food
+  groceries: Groceries
+  transport: Transport
+  charity: Charity
+  sewa: Core Living
+  makanan: Food
+  jajan: Lifestyle
+  darurat: Financial Allocation
+  utilitas: Core Living
+  anak: Baby Needs
+  kebutuhan: Core Living
+  administrasi: Obligation
+  tabungan: Financial Allocation
+  investasi: Financial Allocation
+  hiburan: Lifestyle

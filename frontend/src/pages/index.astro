@@ -1,0 +1,775 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { formatRupiah, loadFinanceData } from '../lib/finance';
+
+const now = new Date();
+const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+const todayKey = `${currentMonthKey}-${String(now.getDate()).padStart(2, '0')}`;
+const searchParams = Astro.url.searchParams;
+const queryFrom = searchParams.get('from') ?? `${currentMonthKey}-01`;
+const queryTo = searchParams.get('to') ?? todayKey;
+const validDateKey = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(new Date(`${value}T00:00:00`).getTime());
+const initialFrom = validDateKey(queryFrom) ? queryFrom : `${currentMonthKey}-01`;
+const initialTo = validDateKey(queryTo) ? queryTo : todayKey;
+const data = await loadFinanceData(now, { from: initialFrom, to: initialTo });
+const rangePreset = searchParams.get('preset') ?? (searchParams.has('from') || searchParams.has('to') ? 'custom' : 'month');
+const remaining = data.monthlyBudget - data.monthlySpend;
+const spendRatio = data.monthlyBudget > 0 ? Math.round((data.monthlySpend / data.monthlyBudget) * 100) : 0;
+const categoryChart = [...data.cashOutByCategory].sort((a, b) => b.spent - a.spent);
+const categorySpendTotal = categoryChart.reduce((total, item) => total + item.spent, 0);
+const hasCashflow = data.periodCashIn > 0 || data.periodCashOut > 0;
+const cashflowPositive = data.netCashflow >= 0;
+const cashflowStatus = !hasCashflow ? 'Belum ada data' : cashflowPositive ? 'Positif' : 'Minus';
+const cashflowMargin = data.periodCashIn > 0 ? Math.round((data.netCashflow / data.periodCashIn) * 100) : null;
+const topExpense = categoryChart[0];
+const cashflowInsight = !hasCashflow
+  ? 'Belum ada pemasukan atau pengeluaran pada rentang ini.'
+  : cashflowPositive
+    ? `Pemasukan lebih besar dari pengeluaran, surplus ${formatRupiah(data.netCashflow)}${cashflowMargin === null ? '.' : ` atau ${cashflowMargin}% dari pemasukan.`}`
+    : `Pengeluaran melampaui pemasukan sebesar ${formatRupiah(Math.abs(data.netCashflow))}. Tahan dulu pengeluaran fleksibel sampai arus kas periode ini kembali positif.`;
+const cashflowPriorities = !hasCashflow
+  ? ['Catat pemasukan dan pengeluaran pada rentang ini agar arus kas bisa dinilai.', 'Periksa transaksi terbaru di vault.']
+  : data.netCashflow < 0
+    ? [
+        topExpense ? `Tinjau kategori terbesar, ${topExpense.category} (${formatRupiah(topExpense.spent)}).` : 'Tinjau pengeluaran non-esensial pada rentang ini.',
+        'Tunda pengeluaran fleksibel sampai defisit tertutup.',
+        'Amankan saldo untuk tagihan dan kewajiban yang jatuh tempo lebih dulu.',
+      ]
+    : spendRatio > 100
+      ? [
+          `Pengeluaran melebihi anggaran sebesar ${formatRupiah(data.monthlySpend - data.monthlyBudget)}${topExpense ? `; periksa kategori ${topExpense.category}` : ''}.`,
+          'Pertahankan surplus dengan membatasi pengeluaran fleksibel.',
+          'Prioritaskan kewajiban terdekat dan dana darurat sebelum menambah pengeluaran lain.',
+        ]
+      : [
+          `Pengeluaran masih dalam anggaran, tersisa ${formatRupiah(Math.max(remaining, 0))}.`,
+          'Sisihkan surplus untuk kewajiban terdekat dan dana darurat.',
+          topExpense ? `Pantau kategori terbesar, ${topExpense.category} (${formatRupiah(topExpense.spent)}).` : 'Lanjutkan pencatatan transaksi secara konsisten.',
+        ];
+const cashflowPanelClass = !hasCashflow ? 'border-line bg-white' : cashflowPositive ? 'border-[#d9e8c0] bg-[#f7faef]' : 'border-coral/30 bg-[#fff1ed]';
+const cashflowStatusClass = !hasCashflow ? 'bg-paper text-muted' : cashflowPositive ? 'bg-lime/40 text-ink' : 'bg-coral/15 text-coral';
+const goalProgress = (current: number, target: number) => Math.min(Math.round((current / target) * 1000) / 10, 100);
+const highestOverBudget = data.categoryProgress
+  .filter((item) => item.budget > 0 && item.spent > item.budget)
+  .sort((a, b) => (b.spent - b.budget) - (a.spent - a.budget))[0];
+const emergencyGoal = data.savingsGoals.find((goal) => goal.name === 'Dana darurat');
+const childGoal = data.savingsGoals.find((goal) => goal.name === 'Dana Anak');
+const budgetInsight = data.monthlyBudget <= 0
+  ? 'Anggaran periode ini belum tersedia.'
+  : spendRatio > 100
+    ? `Periode ini: pengeluaran ${formatRupiah(data.monthlySpend)} dari anggaran ${formatRupiah(data.monthlyBudget)} (${spendRatio}%), melebihi anggaran sebesar ${formatRupiah(data.monthlySpend - data.monthlyBudget)}.`
+    : `Periode ini: pengeluaran ${formatRupiah(data.monthlySpend)} dari anggaran ${formatRupiah(data.monthlyBudget)} (${spendRatio}%), tersisa ${formatRupiah(Math.max(remaining, 0))}.`;
+const balanceSheetInsight = data.assetOverview.totalAssetsIdr !== null && data.assetOverview.totalLiabilitiesIdr !== null
+  ? `Aset ${formatRupiah(data.assetOverview.totalAssetsIdr)} · utang ${formatRupiah(data.assetOverview.totalLiabilitiesIdr)} · kekayaan bersih ${formatRupiah(data.assetOverview.netWorthSellIdr ?? data.assetOverview.totalAssetsIdr - data.assetOverview.totalLiabilitiesIdr)}. Saham AS ${data.assetOverview.usStocksUsd === null ? 'belum dinilai' : new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(data.assetOverview.usStocksUsd)} dihitung terpisah.`
+  : 'Data aset atau utang belum tersedia.';
+const goalInsight = data.savingsGoals.length > 0
+  ? data.savingsGoals.map((goal) => {
+      const current = goal.current === null ? 'saldo belum diketahui' : formatRupiah(goal.current);
+      const target = goal.target === null ? 'target belum dicatat' : formatRupiah(goal.target);
+      const progress = goal.current !== null && goal.target !== null && goal.target > 0 ? ` (${goalProgress(goal.current, goal.target)}%)` : '';
+      return `${goal.name}: ${current} dari ${target}${progress}`;
+    }).join(' · ')
+  : 'Target tabungan belum ditemukan di vault.';
+const financialInsights = [
+  { label: 'Arus kas', value: cashflowInsight },
+  { label: 'Anggaran bulanan', value: budgetInsight },
+  { label: 'Aset, saham, dan utang', value: balanceSheetInsight },
+  { label: 'Target tabungan', value: goalInsight },
+];
+const financialPriorities: string[] = [];
+if (!hasCashflow) financialPriorities.push('Catat transaksi pada periode ini untuk mengetahui arus kas.');
+else if (data.netCashflow < 0) financialPriorities.push('Pulihkan arus kas dengan membatasi pengeluaran fleksibel.');
+if (spendRatio > 100) {
+  financialPriorities.push(highestOverBudget
+    ? `Tinjau kategori ${highestOverBudget.category}; pengeluaran melebihi anggaran sebesar ${formatRupiah(highestOverBudget.spent - highestOverBudget.budget)}.`
+    : `Pengeluaran melebihi anggaran sebesar ${formatRupiah(data.monthlySpend - data.monthlyBudget)}; batasi pengeluaran fleksibel.`);
+}
+if (data.assetOverview.netWorthSellIdr !== null && data.assetOverview.netWorthSellIdr < 0) {
+  financialPriorities.push('Jaga jadwal pembayaran utang; jumlah utang masih lebih besar dari total aset yang tercatat.');
+}
+if (emergencyGoal?.current !== null && emergencyGoal?.target !== null && emergencyGoal.current < emergencyGoal.target) {
+  financialPriorities.push(`Lanjutkan alokasi dana darurat ${emergencyGoal.monthlyAllocation === null ? '' : `${formatRupiah(emergencyGoal.monthlyAllocation)}/bulan `}menuju target ${formatRupiah(emergencyGoal.target)}.`);
+}
+if (childGoal?.detail?.includes('belum diketahui')) financialPriorities.push('Catat saldo kas Dana Anak agar progres target lebih lengkap.');
+if (financialPriorities.length === 0) financialPriorities.push('Pertahankan pencatatan dan evaluasi target keuangan secara berkala.');
+const chartPayload = JSON.stringify({
+  monthly: data.monthlyTrend,
+  monthKey: data.monthKey,
+  categories: categoryChart.map(({ category, spent }) => ({ category, spent })),
+  accounts: data.accountBalances,
+  assetLiability: data.assetLiabilitySnapshots.map((snapshot) => ({
+    label: new Intl.DateTimeFormat('id-ID', { month: 'short', year: 'numeric' }).format(new Date(`${snapshot.date}T00:00:00`)),
+    assets: snapshot.assets,
+    liabilities: snapshot.liabilities,
+  })),
+}).replace(/</g, '\\u003c');
+const chartColors = ['#b4df55', '#ef785e', '#77b8a0', '#f0bd59', '#6f8ea4', '#bb91bd', '#d98254'];
+const formatPeriodDate = (value: string) => new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(`${value}T00:00:00`));
+const refreshedAt = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date());
+const accountBalanceAsOf = data.accountBalances.map((account) => account.asOf).filter((value): value is string => Boolean(value)).sort().at(-1) ?? null;
+const ccUtilizationPercent = data.assetOverview.creditCardUsage?.utilizationPercent ?? 0;
+const ccUtilizationState = ccUtilizationPercent >= 60 ? 'Kritis' : ccUtilizationPercent >= 50 ? 'Tinggi' : ccUtilizationPercent >= 40 ? 'Pantau' : 'Sehat';
+const ccUtilizationBadge = ccUtilizationPercent >= 60 ? 'bg-coral/15 text-coral' : ccUtilizationPercent >= 50 ? 'bg-[#f0bd59]/25 text-[#79570f]' : ccUtilizationPercent >= 40 ? 'bg-[#f0bd59]/15 text-[#79570f]' : 'bg-lime/40 text-ink';
+const ccUtilizationBar = ccUtilizationPercent >= 60 ? 'bg-coral' : ccUtilizationPercent >= 50 ? 'bg-[#dcae4e]' : ccUtilizationPercent >= 40 ? 'bg-[#e2bd64]' : 'bg-lime';
+const debtContributors = data.assetOverview.activeLiabilities.filter((liability) => !/pinjaman ke|kartu kredit|\bcc\b/i.test(liability.name));
+const debtBreakdownTotal = debtContributors.reduce((total, liability) => total + liability.amount, 0);
+const debtBreakdownMatches = data.assetOverview.totalLiabilitiesIdr !== null && Math.abs(debtBreakdownTotal - data.assetOverview.totalLiabilitiesIdr) < 1;
+const creditCardDebt = data.assetOverview.creditCardUsage?.balance ?? 0;
+const nonCardDebtTotal = Math.max(data.assetOverview.totalLiabilitiesIdr ?? 0, debtBreakdownTotal);
+const totalDebtIncludingCard = nonCardDebtTotal + creditCardDebt;
+const totalDebtDetailed = debtBreakdownTotal + creditCardDebt;
+const debtBreakdownSharePercent = totalDebtIncludingCard > 0
+  ? Math.round((totalDebtDetailed / totalDebtIncludingCard) * 1000) / 10
+  : 0;
+const receivables = data.assetOverview.activeLiabilities.filter((liability) => /pinjaman ke/i.test(liability.name));
+const liquidSharePercent = data.assetOverview.totalAssetsIdr && data.assetOverview.liquidIdr !== null
+  ? Math.round((data.assetOverview.liquidIdr / data.assetOverview.totalAssetsIdr) * 1000) / 10
+  : 0;
+const goldValue = (data.assetOverview.arciGoldIdr ?? 0) + (data.assetOverview.antamGoldIdr ?? 0);
+const goldSharePercent = data.assetOverview.totalAssetsIdr
+  ? Math.round((goldValue / data.assetOverview.totalAssetsIdr) * 1000) / 10
+  : 0;
+---
+
+<BaseLayout title="Ringkasan | Finsight">
+  <main class="mx-auto max-w-[1440px] px-5 pb-12 pt-9 sm:px-8 lg:px-12 lg:pt-12">
+    <div class="mb-8 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
+      <div>
+        <p class="mb-3 text-xs font-bold uppercase tracking-[0.2em] text-muted">Periode {formatPeriodDate(data.rangeFrom)} – {formatPeriodDate(data.rangeTo)}</p>
+        <h1 class="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Ringkasan keuangan</h1>
+      </div>
+      <div class="flex flex-wrap items-center gap-3 self-start sm:self-end lg:self-auto">
+        <div class="text-right">
+          <p class="text-[10px] font-bold uppercase tracking-[0.15em] text-muted">Diperbarui</p>
+          <p class="mt-1 text-xs font-semibold">{refreshedAt}</p>
+        </div>
+        <button id="refresh-dashboard" type="button" class="inline-flex items-center justify-center gap-2 rounded-xl border border-line bg-white px-4 py-3 text-sm font-bold text-ink transition hover:bg-paper" aria-label="Muat ulang ringkasan">
+          <span class="text-lg leading-none" aria-hidden="true">↻</span> Muat ulang
+        </button>
+        <a href="/transaksi" class="inline-flex items-center justify-center gap-2 rounded-xl bg-lime px-5 py-3 text-sm font-bold text-ink transition hover:brightness-95">
+          Lihat transaksi <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </div>
+
+    {data.warnings.length > 0 && (
+      <div class="mb-6 space-y-2" role="status">
+        {data.warnings.map((warning) => <p class="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">{warning}</p>)}
+      </div>
+    )}
+
+    <form id="summary-period-form" method="get" data-earliest-date={data.earliestTransactionDate} class="mb-4 grid gap-3 rounded-xl border border-line bg-white p-3 sm:grid-cols-[1fr_auto] sm:items-end">
+      <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <label class="col-span-2 grid gap-1 text-[11px] font-bold uppercase tracking-[0.1em] text-muted sm:col-span-1">
+          Periode
+          <select id="summary-period-preset" name="preset" class="h-10 min-w-0 rounded-lg border border-line bg-white px-3 text-sm font-semibold normal-case tracking-normal text-ink">
+            <option value="month" selected={rangePreset === 'month'}>Bulan ini</option>
+            <option value="3m" selected={rangePreset === '3m'}>3 bulan</option>
+            <option value="6m" selected={rangePreset === '6m'}>6 bulan</option>
+            <option value="ytd" selected={rangePreset === 'ytd'}>Tahun ini</option>
+            <option value="all" selected={rangePreset === 'all'}>Semua data</option>
+            <option value="custom" selected={rangePreset === 'custom'}>Kustom</option>
+          </select>
+        </label>
+        <label class="grid gap-1 text-[11px] font-bold uppercase tracking-[0.1em] text-muted">
+          Dari
+          <input id="summary-date-from" name="from" type="date" value={data.rangeFrom} class="h-10 min-w-0 rounded-lg border border-line bg-white px-3 text-sm font-semibold normal-case tracking-normal text-ink" />
+        </label>
+        <label class="grid gap-1 text-[11px] font-bold uppercase tracking-[0.1em] text-muted">
+          Sampai
+          <input id="summary-date-to" name="to" type="date" value={data.rangeTo} class="h-10 min-w-0 rounded-lg border border-line bg-white px-3 text-sm font-semibold normal-case tracking-normal text-ink" />
+        </label>
+      </div>
+      <div class="col-span-2 flex justify-end sm:col-span-1">
+        <button type="submit" class="h-10 rounded-lg bg-ink px-4 text-xs font-bold text-white transition hover:bg-ink/90">Terapkan</button>
+      </div>
+      <p class="text-xs leading-relaxed text-muted sm:col-span-2">{formatPeriodDate(data.rangeFrom)} – {formatPeriodDate(data.rangeTo)} · saldo, anggaran, target, dan utang menggunakan data terbaru.</p>
+    </form>
+
+    <section class="grid items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-[0.85fr_1.15fr]" aria-label="Ringkasan periode terpilih">
+      <article class="min-w-0 rounded-2xl border border-line bg-white p-5 sm:p-6">
+        <div class="mb-4 flex items-center justify-between gap-3">
+          <p class="text-sm font-semibold text-muted">Arus kas periode ini</p>
+          <span class:list={["shrink-0 rounded-full px-3 py-1 text-xs font-bold", data.netCashflow >= 0 ? 'bg-lime/40 text-ink' : 'bg-coral/15 text-coral']}>{cashflowStatus}</span>
+        </div>
+        <p class="break-words font-display text-2xl font-extrabold tracking-tight">{formatRupiah(data.netCashflow)}</p>
+        <p class="mt-2 text-xs leading-relaxed text-muted">Masuk {formatRupiah(data.periodCashIn)} · keluar {formatRupiah(data.periodCashOut)}</p>
+        {!hasCashflow && <p class="mt-4 border-t border-line pt-3 text-xs text-muted">Belum ada transaksi pada rentang ini.</p>}
+      </article>
+
+      <article class="min-w-0 rounded-2xl border border-line bg-white p-4 sm:p-5">
+        <div class="mb-4 flex items-start justify-between gap-2">
+          <p class="text-sm font-semibold text-muted">Total aset terverifikasi</p>
+          <span class="shrink-0 rounded-full bg-paper px-2.5 py-1 text-[10px] font-bold">IDR · nilai jual</span>
+        </div>
+        <p class="break-words font-display text-2xl font-extrabold tracking-tight">
+          {data.assetOverview.totalAssetsIdr !== null ? formatRupiah(data.assetOverview.totalAssetsIdr) : 'Belum tersedia'}
+        </p>
+        <p class="mt-2 text-xs leading-relaxed text-muted">
+          Saham AS {data.assetOverview.usStocksUsd !== null ? new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(data.assetOverview.usStocksUsd) : 'belum tervaluasi'}
+          {data.assetOverview.usStockTickers.length > 0 && ` · ${data.assetOverview.usStockTickers.join(', ')}`}
+          {' · belum dikonversi ke IDR'}
+        </p>
+        <div class="mt-3 grid grid-cols-2 gap-3 border-t border-line pt-3 text-xs">
+          <div><p class="text-muted">Kas</p><p class="mt-1 font-bold text-ink">{data.assetOverview.liquidIdr !== null ? formatRupiah(data.assetOverview.liquidIdr) : 'Belum tersedia'}</p></div>
+          <div><p class="text-muted">Emas</p><p class="mt-1 font-bold text-ink">{formatRupiah(goldValue)}</p></div>
+        </div>
+        <div class="mt-3 flex h-2 overflow-hidden rounded-full bg-paper" aria-label={`Kas ${liquidSharePercent} persen, emas ${goldSharePercent} persen dari aset terverifikasi`}>
+          <div class="h-full bg-lime" style={`width: ${liquidSharePercent}%`}></div>
+          <div class="h-full bg-[#77b8a0]" style={`width: ${goldSharePercent}%`}></div>
+        </div>
+        <p class="mt-2 text-[10px] leading-relaxed text-muted">Harga emas: Arci {data.assetOverview.arciGoldSourceDate ? formatPeriodDate(data.assetOverview.arciGoldSourceDate) : '—'} · Antam {data.assetOverview.antamGoldSourceDate ? formatPeriodDate(data.assetOverview.antamGoldSourceDate) : '—'}. Saham AS terpisah dalam USD.</p>
+        {data.assetOverview.netWorthSellIdr !== null && <p class="mt-2 border-t border-line pt-2 text-xs font-semibold text-ink">Kekayaan bersih {formatRupiah(data.assetOverview.netWorthSellIdr)}</p>}
+      </article>
+
+    </section>
+
+    <section class="mt-4" aria-label="Total dan rincian utang serta tagihan kartu kredit">
+      <article class="rounded-2xl border border-line bg-white p-4 sm:p-6">
+        <div class="mb-5 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p class="text-xs font-bold uppercase tracking-[0.14em] text-muted">Total utang termasuk kartu kredit</p>
+            <p class="mt-1 break-words font-display text-2xl font-extrabold tracking-tight">{formatRupiah(totalDebtIncludingCard)}</p>
+            {data.assetOverview.liabilitiesUpdatedAt && <p class="mt-1 text-[10px] text-muted">Data per {formatPeriodDate(data.assetOverview.liabilitiesUpdatedAt.slice(0, 10))}</p>}
+          </div>
+          <div class="text-right">
+            <span class="rounded-full bg-paper px-3 py-1 text-xs font-bold">Target pelunasan {formatRupiah(0)}</span>
+            <p class="mt-2 text-[10px] text-muted">{debtContributors.length + (data.assetOverview.creditCardUsage ? 1 : 0)} jenis utang, termasuk kartu kredit</p>
+          </div>
+        </div>
+
+        <div class="mb-5 border-t border-line pt-4">
+          <div class="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+            <span class="font-semibold text-muted">Saldo utang yang sudah dirinci, termasuk kartu kredit</span>
+            <span class="font-bold text-ink">{formatRupiah(totalDebtDetailed)} · {debtBreakdownSharePercent}% dari total</span>
+          </div>
+          <div class="mt-2 h-2 overflow-hidden rounded-full bg-paper" role="img" aria-label={`Rincian utang ${debtBreakdownSharePercent}% dari total utang`}>
+            <div class="h-full rounded-full bg-coral" style={`width: ${Math.min(debtBreakdownSharePercent, 100)}%`}></div>
+          </div>
+          {totalDebtIncludingCard > 0 && Math.abs(totalDebtIncludingCard - totalDebtDetailed) >= 1 && (
+            <p class="mt-2 text-xs text-muted">
+              {totalDebtDetailed < totalDebtIncludingCard
+                ? `Belum dirinci: ${formatRupiah(totalDebtIncludingCard - totalDebtDetailed)}.`
+                : `Rincian melebihi total sebesar ${formatRupiah(totalDebtDetailed - totalDebtIncludingCard)}.`}
+            </p>
+          )}
+        </div>
+
+        <div>
+            <p class="mb-3 text-xs font-semibold text-muted">Rincian saldo tiap utang</p>
+            {debtContributors.length > 0 ? (
+              <ul class="divide-y divide-line">
+                {debtContributors.map((liability) => {
+                  const share = totalDebtIncludingCard > 0
+                    ? Math.round((liability.amount / totalDebtIncludingCard) * 1000) / 10
+                    : 0;
+                  const paid = liability.originalAmount === null ? null : Math.max(liability.originalAmount - liability.amount, 0);
+                  const paidPercent = liability.originalAmount && liability.originalAmount > 0 && paid !== null
+                    ? Math.round((paid / liability.originalAmount) * 1000) / 10
+                    : 0;
+                  return (
+                    <li class="py-3 first:pt-0 last:pb-0">
+                      <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs">
+                        <span class="font-semibold text-ink">{liability.name}</span>
+                        <span class="font-bold text-ink">{formatRupiah(liability.amount)} tersisa · {share}%</span>
+                      </div>
+                      <div class="mt-2 h-2 overflow-hidden rounded-full bg-paper">
+                        <div class="h-full rounded-full bg-coral" style={`width: ${Math.min(share, 100)}%`}></div>
+                      </div>
+                      {(liability.originalAmount !== null || liability.monthlyPayment !== null) && (
+                        <p class="mt-1.5 text-[10px] text-muted">
+                          {liability.originalAmount !== null && `Sudah dibayar ${formatRupiah(paid ?? 0)} dari pinjaman awal ${formatRupiah(liability.originalAmount)} (${paidPercent}%)`}
+                          {liability.originalAmount !== null && liability.monthlyPayment !== null && ' · '}
+                          {liability.monthlyPayment !== null && `Cicilan ${formatRupiah(liability.monthlyPayment)}/bulan`}
+                        </p>
+                      )}
+                      {liability.originalAmount !== null && (
+                        <div class="mt-2 h-2 overflow-hidden rounded-full bg-paper" role="img" aria-label={`Progres pembayaran ${liability.name}: ${paidPercent}%`}>
+                          <div class="h-full rounded-full bg-lime" style={`width: ${paidPercent}%`}></div>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+                {data.assetOverview.creditCardUsage && (() => {
+                  const usage = data.assetOverview.creditCardUsage;
+                  const share = totalDebtIncludingCard > 0
+                    ? Math.round((usage.balance / totalDebtIncludingCard) * 1000) / 10
+                    : 0;
+                  return (
+                    <li class="py-3 first:pt-0 last:pb-0">
+                      <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs">
+                        <span class="font-semibold text-ink">Kartu kredit BCA</span>
+                        <span class="font-bold text-ink">{formatRupiah(usage.balance)} tersisa · {share}% dari total</span>
+                      </div>
+                      <div class="mt-2 h-2 overflow-hidden rounded-full bg-paper">
+                        <div class="h-full rounded-full bg-[#dcae4e]" style={`width: ${Math.min(share, 100)}%`}></div>
+                      </div>
+                      <p class="mt-1.5 text-[10px] text-muted">
+                        Tagihan berikutnya · utilisasi limit {usage.utilizationPercent}% dari {formatRupiah(usage.limit)} · sisa limit {formatRupiah(usage.available)}
+                        {usage.dueDate && ` · jatuh tempo ${formatPeriodDate(usage.dueDate)}`}
+                      </p>
+                    </li>
+                  );
+                })()}
+              </ul>
+            ) : (
+              <p class="rounded-lg bg-paper px-3 py-4 text-sm text-muted">Belum ada rincian utang.</p>
+            )}
+            {receivables.length > 0 && <p class="mt-2 text-[10px] leading-relaxed text-muted">Piutang, tidak dihitung sebagai utang: {receivables.map((item) => `${item.name.replace(/^Pinjaman ke /i, '')} ${formatRupiah(item.amount)}`).join(', ')}.</p>}
+        </div>
+      </article>
+    </section>
+
+    <section class="mt-4" aria-label="Saldo per akun">
+      <article class="rounded-2xl border border-line bg-white p-5 sm:p-6">
+        <div class="mb-4 flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <p class="text-xs font-bold uppercase tracking-[0.15em] text-muted">Rincian saldo</p>
+            <h2 class="mt-1 font-display text-lg font-extrabold">Saldo per akun atau bank</h2>
+          </div>
+          <span class="text-xs font-semibold text-muted">Saldo per {accountBalanceAsOf ? formatPeriodDate(accountBalanceAsOf) : 'tanggal tidak diketahui'} · {data.accountBalances.length} akun</span>
+        </div>
+        {data.accountBalances.length > 0 ? (
+          <div class="grid items-center gap-5 md:grid-cols-[260px_1fr]">
+            <div class="relative mx-auto h-56 w-full max-w-[260px]">
+              <canvas id="account-chart" aria-label="Donut chart saldo per akun dan bank" role="img"></canvas>
+              <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                <span class="text-[10px] font-semibold text-muted">Total saldo</span>
+                <span class="mt-1 text-xs font-extrabold text-ink">{formatRupiah(data.totalBalance)}</span>
+              </div>
+            </div>
+            <ul class="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+              {data.accountBalances.map((account, index) => {
+                const share = data.totalBalance > 0 ? Math.round((account.balance / data.totalBalance) * 1000) / 10 : 0;
+                return (
+                  <li class="min-w-0 text-xs">
+                    <div class="flex items-center justify-between gap-3">
+                      <span class="flex min-w-0 items-center gap-2">
+                        <span class="size-2.5 shrink-0 rounded-full" style={`background-color: ${chartColors[index % chartColors.length]}`}></span>
+                        <span class="truncate text-muted">{account.account}</span>
+                      </span>
+                      <span class="shrink-0 font-bold text-ink">{formatRupiah(account.balance)}</span>
+                    </div>
+                    <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-paper">
+                      <div class="h-full rounded-full" style={`width: ${share}%; background-color: ${chartColors[index % chartColors.length]}`}></div>
+                    </div>
+                    <p class="mt-1 text-right text-[10px] text-muted">{share}%</p>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : (
+          <p class="rounded-xl bg-paper px-4 py-8 text-center text-sm text-muted">Saldo akun belum tersedia.</p>
+        )}
+      </article>
+    </section>
+
+    <section class="mt-5" aria-label="Insight dan prioritas keuangan">
+      <article class:list={["rounded-2xl border p-5 sm:p-7", cashflowPanelClass]}>
+        <div class="grid gap-6 md:grid-cols-2">
+          <div>
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <p class="text-xs font-bold uppercase tracking-[0.15em] text-muted">Kondisi keuangan</p>
+                <h2 class="mt-1 font-display text-lg font-extrabold">Ringkasan periode ini</h2>
+              </div>
+              <span class:list={["rounded-full px-3 py-1 text-xs font-bold", cashflowStatusClass]}>{cashflowStatus}</span>
+            </div>
+            <ul class="mt-4 divide-y divide-line/70">
+              {financialInsights.slice(0, 2).map((insight) => (
+                <li class="py-2.5 first:pt-0 last:pb-0">
+                  <p class="text-[10px] font-bold uppercase tracking-[0.12em] text-muted">{insight.label}</p>
+                  <p class="mt-1 text-sm leading-relaxed">{insight.value}</p>
+                </li>
+              ))}
+            </ul>
+            <details class="mt-2 border-t border-line pt-2">
+              <summary class="cursor-pointer text-sm font-semibold text-ink">Aset, utang, dan target</summary>
+              <ul class="mt-2 divide-y divide-line/70">
+                {financialInsights.slice(2).map((insight) => (
+                  <li class="py-2.5 first:pt-0 last:pb-0">
+                    <p class="text-xs font-bold text-muted">{insight.label}</p>
+                    <p class="mt-1 text-sm leading-relaxed text-ink">{insight.value}</p>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          </div>
+          <div>
+            <p class="text-xs font-bold uppercase tracking-[0.15em] text-muted">Prioritas sekarang</p>
+            <ol class="mt-3 space-y-2.5">
+              {financialPriorities.slice(0, 3).map((priority, index) => (
+                <li class="flex gap-3 text-sm leading-relaxed">
+                  <span class="flex size-6 shrink-0 items-center justify-center rounded-full bg-white/80 text-xs font-extrabold text-ink">{index + 1}</span>
+                  <span>{priority}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="mt-5" aria-label="Progres target keuangan">
+      <div class="mb-4 flex items-end justify-between gap-3">
+        <div>
+          <p class="text-xs font-bold uppercase tracking-[0.15em] text-muted">Target tabungan</p>
+          <h2 class="mt-1 font-display text-lg font-extrabold">Progres target</h2>
+        </div>
+        <span class="text-xs text-muted">Dari Obsidian</span>
+      </div>
+      {data.savingsGoals.length > 0 ? (
+        <div class="grid gap-3 md:grid-cols-2">
+          {data.savingsGoals.map((goal) => {
+            const progress = goal.current !== null && goal.target !== null && goal.target > 0
+              ? goalProgress(goal.current, goal.target)
+              : null;
+            return (
+              <article class:list={["rounded-2xl border border-line bg-white p-4 sm:p-5", goal.phases.length > 0 && 'md:col-span-2']}>
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                  <h3 class="font-display text-base font-extrabold sm:text-lg">{goal.name}</h3>
+                  {goal.deadline && <span class="text-sm font-semibold text-muted">{goal.deadline}</span>}
+                </div>
+                {goal.phases.length > 0 ? (
+                  <>
+                    <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+                      <p class="text-sm font-semibold text-muted">Saldo saat ini <span class="ml-1 font-display text-xl font-extrabold text-ink">{goal.current !== null ? formatRupiah(goal.current) : 'Belum diketahui'}</span></p>
+                      {goal.activePhase && <span class="rounded-full bg-lime/40 px-3 py-1 text-xs font-bold text-ink">Aktif · {goal.activePhase}</span>}
+                    </div>
+                    <div class="mt-3 grid gap-2 sm:grid-cols-3">
+                      {goal.phases.map((phase) => {
+                        const phaseProgress = goal.current !== null && phase.target > 0
+                          ? goalProgress(goal.current, phase.target)
+                          : null;
+                        const isActive = phase.name === goal.activePhase;
+                        return (
+                          <div class:list={["min-w-0 rounded-lg border p-3", isActive ? 'border-[#b4df55] bg-[#f7faef]' : 'border-line bg-white']}>
+                            <div class="flex items-center justify-between gap-2">
+                              <h4 class:list={["text-sm font-extrabold", isActive ? 'text-[#526c25]' : 'text-ink']}>{phase.name}</h4>
+                              {isActive && <span class="text-[10px] font-bold uppercase tracking-[0.06em] text-[#526c25]">Aktif</span>}
+                            </div>
+                            <p class="mt-2 break-words font-display text-sm font-extrabold text-ink">{formatRupiah(phase.target)}</p>
+                            <div class="mt-2 flex items-center gap-2">
+                              <span class="text-xs font-bold text-muted">{phaseProgress !== null ? `${phaseProgress}%` : '—'}</span>
+                              <div class="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-paper">
+                              <div class:list={["h-full rounded-full", isActive ? 'bg-lime' : 'bg-[#9bc8b7]']} style={`width: ${phaseProgress ?? 0}%`}></div>
+                              </div>
+                            </div>
+                            {phase.detail && <p class="mt-2 text-xs leading-snug text-muted">{phase.detail}</p>}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                ) : progress !== null ? (
+                  <>
+                    <div class="mt-3 flex items-baseline justify-between gap-3">
+                      <p class="font-display text-xl font-extrabold">{formatRupiah(goal.current!)}</p>
+                      <p class="text-right text-sm text-muted">dari {formatRupiah(goal.target!)} · {progress}%</p>
+                    </div>
+                    <div class="mt-3 h-2 overflow-hidden rounded-full bg-paper">
+                      <div class="h-full rounded-full bg-lime" style={`width: ${progress}%`}></div>
+                    </div>
+                  </>
+                ) : (
+                  <p class="mt-4 text-base font-semibold text-muted">Saldo saat ini belum diketahui</p>
+                )}
+                <p class="mt-3 text-sm leading-relaxed text-muted">
+                  {goal.monthlyAllocation !== null && <>Alokasi {formatRupiah(goal.monthlyAllocation)}/bulan · </>}
+                  {goal.detail}
+                </p>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <p class="rounded-xl border border-line bg-white px-4 py-6 text-sm text-muted">Target belum ditemukan di vault.</p>
+      )}
+    </section>
+
+    <section class="mt-5 grid items-start gap-5 lg:grid-cols-[1.55fr_1fr]" aria-label="Grafik arus kas dan pengeluaran">
+      <article class="rounded-2xl border border-line bg-white p-5 sm:p-7">
+        <div class="mb-5 flex items-start justify-between gap-4">
+          <div>
+            <p class="text-xs font-bold uppercase tracking-[0.15em] text-muted">Arus kas</p>
+            <h2 class="mt-1 font-display text-lg font-extrabold">Pemasukan dan pengeluaran</h2>
+          </div>
+          <span class="rounded-lg bg-paper px-3 py-2 text-xs font-semibold text-muted">Rupiah</span>
+        </div>
+        <div class="h-64 sm:h-72">
+          <canvas id="monthly-chart" aria-label="Grafik pengeluaran bulanan enam bulan terakhir" role="img"></canvas>
+        </div>
+      </article>
+
+      <article class="rounded-2xl border border-line bg-white p-5 sm:p-7">
+        <div class="mb-5">
+            <p class="text-xs font-bold uppercase tracking-[0.15em] text-muted">Pengeluaran per kategori</p>
+            <h2 class="mt-1 font-display text-lg font-extrabold">Rincian periode ini</h2>
+        </div>
+        {categoryChart.length > 0 ? (
+          <>
+            <div class="relative mx-auto h-52 max-w-[260px]">
+              <canvas id="category-chart" aria-label="Pie chart arus kas keluar per kategori pada periode terpilih" role="img"></canvas>
+              <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                <span class="text-[10px] font-semibold text-muted">Total keluar</span>
+                <span class="mt-1 text-xs font-extrabold text-ink">{formatRupiah(categorySpendTotal)}</span>
+              </div>
+            </div>
+            <ul class="mt-5 space-y-2.5">
+              {categoryChart.slice(0, 5).map((item, index) => {
+                const share = categorySpendTotal > 0 ? Math.round((item.spent / categorySpendTotal) * 100) : 0;
+                return (
+                  <li class="flex items-center gap-2 text-xs">
+                    <span class="size-2.5 shrink-0 rounded-full" style={`background-color: ${chartColors[index % chartColors.length]}`}></span>
+                    <span class="min-w-0 flex-1 truncate text-muted">{item.category}</span>
+                    <span class="shrink-0 font-bold text-ink">{share}%</span>
+                  </li>
+                );
+              })}
+            </ul>
+            {categoryChart.length > 5 && <details class="mt-5 border-t border-line pt-3 text-xs">
+              <summary class="cursor-pointer font-semibold text-ink">Lihat {categoryChart.length - 5} kategori lainnya</summary>
+              <ul class="mt-3 space-y-3">
+                {categoryChart.slice(5).map((item, index) => (
+                  <li class="flex items-center gap-2 text-xs">
+                    <span class="size-2.5 shrink-0 rounded-full" style={`background-color: ${chartColors[index % chartColors.length]}`}></span>
+                    <span class="truncate text-muted">{item.category}</span>
+                    <span class="ml-auto font-bold text-ink">{formatRupiah(item.spent)}</span>
+                  </li>
+                ))}
+              </ul>
+            </details>}
+          </>
+        ) : (
+          <div class="flex h-64 flex-col items-center justify-center text-center">
+            <span class="mb-3 flex size-12 items-center justify-center rounded-2xl bg-mint text-xl">◷</span>
+            <p class="font-semibold">Belum ada pengeluaran</p>
+            <p class="mt-1 text-sm text-muted">Data kategori pada periode ini akan muncul di sini.</p>
+          </div>
+        )}
+      </article>
+    </section>
+
+    <section class="mt-5" aria-label="Riwayat aset dan utang">
+      <article class="rounded-2xl border border-line bg-white p-5 sm:p-7">
+        <div class="mb-5 flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p class="text-xs font-bold uppercase tracking-[0.15em] text-muted">Riwayat bulanan</p>
+            <h2 class="mt-1 font-display text-lg font-extrabold">Aset dan utang per bulan</h2>
+          </div>
+          <span class="rounded-lg bg-paper px-3 py-2 text-xs font-semibold text-muted">IDR · saham AS terpisah</span>
+        </div>
+        {data.assetLiabilitySnapshots.length > 0 ? (
+          <div class="h-72 sm:h-80">
+            <canvas id="asset-liability-chart" aria-label="Grafik batang total aset dan utang per bulan" role="img"></canvas>
+          </div>
+        ) : (
+          <p class="rounded-xl bg-paper px-4 py-10 text-center text-sm text-muted">Belum ada data bulanan aset dan utang untuk dibandingkan.</p>
+        )}
+        <details class="mt-4 border-t border-line pt-3 text-xs text-muted">
+          <summary class="cursor-pointer font-semibold text-ink">Sumber dan cakupan data</summary>
+          <div class="mt-3 space-y-2 leading-relaxed">
+            <p>Data aset terbaru per {data.assetOverview.generatedDate ?? 'tanggal tidak diketahui'} dibaca dari <code>scripts/generate_asset_summary.py</code>; jika gagal, ringkasan menggunakan <code>insights/asset-liability-realtime.json</code>.</p>
+            <p>Aset IDR = dana cair dari <code>assets/savings.md</code> + emas Arci dan Antam tervaluasi dari file yang sama. Saham AS tidak masuk subtotal IDR karena tercatat dalam USD.</p>
+            <p>Saham AS: {data.assetOverview.usStocksUsd !== null ? new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(data.assetOverview.usStocksUsd) : 'belum tervaluasi'} dari <code>assets/investment/us/us-stocks.md</code> (valuasi tersimpan, bukan harga live); saham Indonesia: {data.assetOverview.indoStocksIdr !== null ? formatRupiah(data.assetOverview.indoStocksIdr) : 'belum tervaluasi'} dari <code>assets/investment/id/indo-stocks.md</code>.</p>
+            <p>Data utang dibaca dari <code>liabilities/hutang.md</code>. Riwayat bulanan berasal dari <code>insights/asset-liability-visual-summary.md</code>; yang ditampilkan adalah data terakhir yang tercatat pada tiap bulan.</p>
+          </div>
+        </details>
+      </article>
+    </section>
+
+    <section class="mt-5">
+      <article class="rounded-2xl border border-line bg-white p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p class="text-xs font-bold uppercase tracking-[0.12em] text-muted">Pembayaran mendatang</p>
+            <h2 class="mt-1 font-display text-base font-extrabold">Jadwal pembayaran</h2>
+          </div>
+          <span class="rounded-full bg-paper px-3 py-1 text-xs font-bold">{data.assetOverview.upcomingPayments.length} rencana</span>
+        </div>
+        {data.assetOverview.upcomingPayments.length > 0 ? (
+          <>
+            <ul class="mt-4 divide-y divide-line">
+              {data.assetOverview.upcomingPayments.slice(0, 3).map((payment) => (
+                <li class="flex items-center justify-between gap-3 py-3 first:pt-0">
+                  <div class="min-w-0">
+                    <p class="truncate text-sm font-semibold text-ink">{payment.name}</p>
+                    <p class="mt-1 text-xs text-muted">{formatPeriodDate(payment.dueDate)}{payment.source && ` · ${payment.source}`}</p>
+                  </div>
+                  <span class="shrink-0 text-sm font-extrabold text-ink">{formatRupiah(payment.amount)}</span>
+                </li>
+              ))}
+            </ul>
+            {data.assetOverview.upcomingPayments.length > 3 && (
+              <details class="border-t border-line pt-3">
+                <summary class="cursor-pointer text-sm font-semibold text-ink">Lihat {data.assetOverview.upcomingPayments.length - 3} rencana lainnya</summary>
+                <ul class="mt-2 divide-y divide-line">
+                  {data.assetOverview.upcomingPayments.slice(3).map((payment) => (
+                    <li class="flex items-center justify-between gap-3 py-3">
+                      <div class="min-w-0">
+                        <p class="truncate text-sm font-semibold text-ink">{payment.name}</p>
+                        <p class="mt-1 text-xs text-muted">{formatPeriodDate(payment.dueDate)}{payment.source && ` · ${payment.source}`}</p>
+                      </div>
+                      <span class="shrink-0 text-sm font-extrabold text-ink">{formatRupiah(payment.amount)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </>
+        ) : (
+          <p class="mt-4 text-sm text-muted">Tidak ada rencana pembayaran mendatang yang belum lunas.</p>
+        )}
+      </article>
+    </section>
+  </main>
+
+  <script id="chart-data" type="application/json" set:html={chartPayload}></script>
+  <script>
+    import Chart from 'chart.js/auto';
+
+    const payloadElement = document.querySelector('#chart-data');
+    const payload = payloadElement ? JSON.parse(payloadElement.textContent ?? '{}') : {};
+    const colors = ['#b4df55', '#ef785e', '#77b8a0', '#f0bd59', '#6f8ea4', '#bb91bd', '#d98254'];
+    const rupiah = (value: number) => new Intl.NumberFormat('id-ID', {
+      style: 'currency', currency: 'IDR', maximumFractionDigits: 0,
+    }).format(value);
+    const compactRupiah = (value: number) => new Intl.NumberFormat('id-ID', {
+      style: 'currency', currency: 'IDR', notation: 'compact', maximumFractionDigits: 1,
+    }).format(value);
+
+    const monthlyCanvas = document.querySelector<HTMLCanvasElement>('#monthly-chart');
+    if (monthlyCanvas) {
+      new Chart(monthlyCanvas, {
+        type: 'bar',
+        data: {
+          labels: payload.monthly.map((item: { label: string }) => item.label),
+          datasets: [
+            { label: 'Pemasukan', data: payload.monthly.map((item: { inflow: number }) => item.inflow), backgroundColor: '#b4df55', borderRadius: 5, maxBarThickness: 38 },
+            { label: 'Pengeluaran', data: payload.monthly.map((item: { outflow: number }) => item.outflow), backgroundColor: '#ef785e', borderRadius: 5, maxBarThickness: 38 },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: true, position: 'bottom', labels: { usePointStyle: true, color: '#78817a', font: { family: 'DM Sans' } } }, tooltip: { callbacks: { label: (context) => `${context.dataset.label}: ${rupiah(context.parsed.y ?? 0)}` } } },
+          scales: {
+            x: { grid: { display: false }, border: { display: false }, ticks: { color: '#78817a', font: { family: 'DM Sans' } } },
+            y: {
+              beginAtZero: true,
+              grid: { color: '#edf0ea' },
+              border: { display: false, dash: [3, 4] },
+              ticks: { color: '#78817a', maxTicksLimit: 5, callback: (value) => compactRupiah(Number(value)) },
+            },
+          },
+        },
+      });
+    }
+
+    const accountCanvas = document.querySelector<HTMLCanvasElement>('#account-chart');
+    if (accountCanvas && payload.accounts.length > 0) {
+      new Chart(accountCanvas, {
+        type: 'doughnut',
+        data: {
+          labels: payload.accounts.map((item: { account: string }) => item.account),
+          datasets: [{
+            data: payload.accounts.map((item: { balance: number }) => item.balance),
+            backgroundColor: payload.accounts.map((_: unknown, index: number) => colors[index % colors.length]),
+            borderWidth: 0,
+            hoverOffset: 5,
+          }],
+        },
+        options: {
+          cutout: '68%',
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: { label: (context) => `${context.label}: ${rupiah(context.parsed)}` } },
+          },
+        },
+      });
+    }
+
+    const assetLiabilityCanvas = document.querySelector<HTMLCanvasElement>('#asset-liability-chart');
+    if (assetLiabilityCanvas && payload.assetLiability.length > 0) {
+      new Chart(assetLiabilityCanvas, {
+        type: 'bar',
+        data: {
+          labels: payload.assetLiability.map((item: { label: string }) => item.label),
+          datasets: [
+            { label: 'Total aset', data: payload.assetLiability.map((item: { assets: number }) => item.assets), backgroundColor: '#b4df55', borderRadius: 6, maxBarThickness: 48 },
+            { label: 'Total utang', data: payload.assetLiability.map((item: { liabilities: number }) => item.liabilities), backgroundColor: '#ef785e', borderRadius: 6, maxBarThickness: 48 },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: true, position: 'bottom', labels: { usePointStyle: true, color: '#78817a', font: { family: 'DM Sans' } } },
+            tooltip: { callbacks: { label: (context) => `${context.dataset.label}: ${rupiah(context.parsed.y ?? 0)}` } },
+          },
+          scales: {
+            x: { grid: { display: false }, border: { display: false }, ticks: { color: '#78817a', font: { family: 'DM Sans' } } },
+            y: { beginAtZero: true, grid: { color: '#edf0ea' }, border: { display: false }, ticks: { color: '#78817a', maxTicksLimit: 6, callback: (value) => compactRupiah(Number(value)) } },
+          },
+        },
+      });
+    }
+
+    const categoryCanvas = document.querySelector<HTMLCanvasElement>('#category-chart');
+    if (categoryCanvas && payload.categories.length > 0) {
+      new Chart(categoryCanvas, {
+        type: 'doughnut',
+        data: {
+          labels: payload.categories.map((item: { category: string }) => item.category),
+          datasets: [{
+            data: payload.categories.map((item: { spent: number }) => item.spent),
+            backgroundColor: payload.categories.map((_: unknown, index: number) => colors[index % colors.length]),
+            borderWidth: 0,
+            hoverOffset: 5,
+          }],
+        },
+        options: {
+          cutout: '68%',
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: { label: (context) => `${context.label}: ${rupiah(context.parsed)}` } },
+          },
+        },
+      });
+    }
+
+    const periodForm = document.querySelector<HTMLFormElement>('#summary-period-form');
+    const periodPreset = document.querySelector<HTMLSelectElement>('#summary-period-preset');
+    const periodFrom = document.querySelector<HTMLInputElement>('#summary-date-from');
+    const periodTo = document.querySelector<HTMLInputElement>('#summary-date-to');
+    if (periodForm && periodPreset && periodFrom && periodTo) {
+      const dateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+      periodPreset.addEventListener('change', () => {
+        const today = new Date();
+        const todayKey = dateKey(today);
+        const monthOffset = periodPreset.value === '3m' ? -2 : periodPreset.value === '6m' ? -5 : 0;
+        if (periodPreset.value === 'custom') return;
+        if (periodPreset.value === 'all') {
+          periodFrom.value = periodForm.dataset.earliestDate ?? todayKey;
+        } else if (periodPreset.value === 'ytd') {
+          periodFrom.value = `${today.getFullYear()}-01-01`;
+        } else {
+          periodFrom.value = dateKey(new Date(today.getFullYear(), today.getMonth() + monthOffset, 1));
+        }
+        periodTo.value = todayKey;
+        periodForm.requestSubmit();
+      });
+      periodFrom.addEventListener('change', () => { periodPreset.value = 'custom'; });
+      periodTo.addEventListener('change', () => { periodPreset.value = 'custom'; });
+    }
+
+    document.querySelector<HTMLButtonElement>('#refresh-dashboard')?.addEventListener('click', () => {
+      window.location.reload();
+    });
+    window.setTimeout(() => window.location.reload(), 60 * 60 * 1000);
+  </script>
+</BaseLayout>

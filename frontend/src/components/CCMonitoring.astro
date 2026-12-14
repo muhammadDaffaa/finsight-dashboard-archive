@@ -1,0 +1,181 @@
+---
+// src/components/CCMonitoring.astro
+// Simple CC Monitoring component for Astro
+
+const API_BASE = import.meta.env.PROD ? "/api/cc" : "http://localhost:4321/api/cc";
+
+export interface Props {
+  showAlerts?: boolean;
+  showTrend?: boolean;
+}
+
+const { showAlerts = true, showTrend = false } = Astro.props;
+
+// Fetch data
+let utilization = null;
+let alerts = null;
+
+try {
+  const [utilResponse, alertsResponse] = await Promise.all([
+    fetch(`${API_BASE}/utilization`),
+    fetch(`${API_BASE}/alerts`),
+  ]);
+  
+  if (utilResponse.ok) {
+    utilization = await utilResponse.json();
+  }
+  
+  if (alertsResponse.ok) {
+    alerts = await alertsResponse.json();
+  }
+} catch (error) {
+  console.log("Failed to fetch CC data:", error.message);
+}
+---
+
+<!-- Utilization Card -->
+{utilization && (
+  <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-4 mb-4">
+    <div class="flex justify-between items-center mb-4">
+      <h3 class="text-lg font-semibold text-gray-900 dark:text-white">
+        Credit Card Utilization
+      </h3>
+      <div class={`
+        px-3 py-1 rounded-full text-sm font-medium
+        ${utilization.utilization_percent >= 60 ? 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200' : 
+          utilization.utilization_percent >= 50 ? 'bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200' : 
+          utilization.utilization_percent >= 40 ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200' : 
+          'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'}
+      `}>
+        {utilization.utilization_percent >= 60 ? 'Critical' : 
+         utilization.utilization_percent >= 50 ? 'High' : 
+         utilization.utilization_percent >= 40 ? 'Warning' : 'Healthy'}
+      </div>
+    </div>
+    
+    <!-- Utilization Bar -->
+    <div class="mb-4">
+      <div class="flex justify-between text-sm text-gray-600 dark:text-gray-400 mb-1">
+        <span>0%</span>
+        <span class="font-medium">{utilization.utilization_percent.toFixed(1)}%</span>
+        <span>100%</span>
+      </div>
+      <div class="h-3 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
+        <div 
+          class={`
+            h-full rounded-full
+            ${utilization.utilization_percent >= 60 ? 'bg-red-500' : 
+              utilization.utilization_percent >= 50 ? 'bg-orange-500' : 
+              utilization.utilization_percent >= 40 ? 'bg-yellow-500' : 'bg-green-500'}
+          `}
+          style={`width: ${Math.min(utilization.utilization_percent, 100)}%`}
+        ></div>
+      </div>
+    </div>
+    
+    <!-- Stats Grid -->
+    <div class="grid grid-cols-2 gap-4">
+      <div>
+        <div class="text-sm text-gray-500 dark:text-gray-400">Credit Limit</div>
+        <div class="text-lg font-semibold text-gray-900 dark:text-white">
+          Rp{new Intl.NumberFormat().format(utilization.credit_limit)}
+        </div>
+      </div>
+      <div>
+        <div class="text-sm text-gray-500 dark:text-gray-400">Available</div>
+        <div class="text-lg font-semibold text-gray-900 dark:text-white">
+          Rp{new Intl.NumberFormat().format(utilization.available_credit)}
+        </div>
+      </div>
+      <div>
+        <div class="text-sm text-gray-500 dark:text-gray-400">Next Bill</div>
+        <div class="text-lg font-semibold text-gray-900 dark:text-white">
+          Rp{new Intl.NumberFormat().format(utilization.next_bill_amount)}
+        </div>
+      </div>
+      <div>
+        <div class="text-sm text-gray-500 dark:text-gray-400">Due In</div>
+        <div class={`
+          text-lg font-semibold
+          ${utilization.days_to_bill <= 7 ? 'text-orange-600 dark:text-orange-400' : 'text-gray-900 dark:text-white'}
+        `}>
+          {utilization.days_to_bill} days
+        </div>
+      </div>
+    </div>
+    
+    <div class="mt-4 pt-4 border-t border-gray-200 dark:border-gray-700">
+      <a 
+        href="/cc-monitoring" 
+        class="inline-flex items-center text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300"
+      >
+        View full dashboard →
+      </a>
+    </div>
+  </div>
+)}
+
+<!-- Alerts -->
+{showAlerts && alerts && alerts.count > 0 && (
+  <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-4">
+    <h3 class="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+      Active Alerts ({alerts.count})
+    </h3>
+    
+    <div class="space-y-3">
+      {alerts.alerts?.slice(0, 3).map((alert, index) => (
+        <div 
+          key={index}
+          class={`
+            p-3 rounded-lg border-l-4
+            ${alert.severity === 'critical' ? 'bg-red-50 dark:bg-red-900/20 border-red-500' : 
+              alert.severity === 'high' ? 'bg-orange-50 dark:bg-orange-900/20 border-orange-500' : 
+              'bg-yellow-50 dark:bg-yellow-900/20 border-yellow-500'}
+          `}
+        >
+          <div class="flex items-start">
+            <div class={`
+              mr-3 mt-0.5
+              ${alert.severity === 'critical' ? 'text-red-600 dark:text-red-400' : 
+                alert.severity === 'high' ? 'text-orange-600 dark:text-orange-400' : 
+                'text-yellow-600 dark:text-yellow-400'}
+            `}>
+              {alert.severity === 'critical' ? '🔴' : 
+               alert.severity === 'high' ? '🟠' : '🟡'}
+            </div>
+            <div class="flex-1">
+              <div class="font-medium text-gray-900 dark:text-white">
+                {alert.message}
+              </div>
+              <div class="text-sm text-gray-600 dark:text-gray-400 mt-1">
+                {new Date(alert.triggered_at).toLocaleTimeString()}
+              </div>
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+    
+    {alerts.count > 3 && (
+      <div class="mt-4 text-center">
+        <a 
+          href="/cc-monitoring" 
+          class="text-sm text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300"
+        >
+          View all {alerts.count} alerts →
+        </a>
+      </div>
+    )}
+  </div>
+)}
+
+{!utilization && (
+  <div class="bg-white dark:bg-gray-800 rounded-lg shadow p-8 text-center">
+    <div class="text-gray-400 dark:text-gray-500 mb-2">
+      Unable to load CC data
+    </div>
+    <div class="text-sm text-gray-500 dark:text-gray-400">
+      Check if backend API is running
+    </div>
+  </div>
+)}
